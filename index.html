@@ -1,0 +1,3347 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>APEX MINI PRO - Đua Xe Đa Góc Nhìn</title>
+  <!-- Three.js r128 UMD CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- PeerJS 1.5.4 CDN (WebRTC P2P cho chế độ Đua Online) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg-glass: rgba(11, 16, 28, 0.80);
+      --bg-glass-strong: rgba(9, 13, 24, 0.92);
+      --border-glass: rgba(255, 255, 255, 0.14);
+      --accent-red: #ff2a54;
+      --accent-orange: #ff7b00;
+      --accent-cyan: #00e5ff;
+      --accent-yellow: #ffd000;
+      --accent-green: #22c55e;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070b14;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: var(--text-main);
+    }
+
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    #game-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Đường phân cách khi chia đôi màn hình 2 người */
+    #split-divider {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, var(--accent-cyan), var(--accent-red));
+      z-index: 9;
+      display: none;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.7);
+    }
+
+    .glass-panel {
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 14px;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    /* ================= GARAGE / MENU CHÍNH ================= */
+    #garage-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+      background: radial-gradient(circle at center, rgba(8, 12, 24, 0.06) 28%, rgba(5, 8, 16, 0.74) 100%);
+    }
+
+    .garage-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: auto;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .brand-box {
+      padding: 9px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-title {
+      font-size: 24px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: 0.8px;
+      background: linear-gradient(90deg, #ff2a54, #ff8a00, #00e5ff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-tag {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.12);
+      border: 1px solid rgba(0, 229, 255, 0.3);
+      padding: 3px 8px;
+      border-radius: 99px;
+    }
+
+    /* Thanh chọn 3 chế độ chơi */
+    .mode-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 5px;
+    }
+
+    .mode-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .mode-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .mode-tab.active {
+      background: linear-gradient(135deg, var(--accent-red), var(--accent-orange));
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(255, 42, 84, 0.45);
+    }
+
+    .utility-btns {
+      pointer-events: auto;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .icon-btn {
+      background: var(--bg-glass);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-glass);
+      color: var(--text-main);
+      padding: 7px 11px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.16); transform: translateY(-1px); }
+    .icon-btn.active { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+
+    .garage-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 14px;
+      flex: 1;
+      min-height: 0;
+      margin: 10px 0;
+    }
+
+    .garage-col {
+      pointer-events: auto;
+      width: 330px;
+      max-height: 100%;
+      overflow-y: auto;
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .garage-col::-webkit-scrollbar { width: 5px; }
+    .garage-col::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 99px; }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--accent-cyan);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .text-input {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 9px;
+      padding: 8px 11px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .text-input:focus { border-color: var(--accent-cyan); }
+
+    /* Chọn P1 / P2 trong chế độ Chia đôi màn hình */
+    .sub-tabs {
+      display: flex;
+      gap: 6px;
+    }
+    .sub-tab {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-muted);
+      padding: 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .sub-tab.active {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+
+    .car-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .select-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 8px 9px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: left;
+    }
+    .select-card:hover { background: rgba(255, 255, 255, 0.12); }
+    .select-card.active {
+      background: rgba(255, 42, 84, 0.2);
+      border-color: var(--accent-red);
+      box-shadow: 0 0 12px rgba(255, 42, 84, 0.35);
+    }
+
+    .card-name { font-size: 12.5px; font-weight: 800; color: #fff; }
+    .card-sub { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+
+    .stats-box {
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 10px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .stat-bar-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 2px;
+    }
+    .stat-track {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .stat-fill { height: 100%; border-radius: 99px; transition: width 0.28s ease; }
+    .car-perk { font-size: 10.5px; color: var(--accent-yellow); line-height: 1.35; margin-top: 2px; }
+
+    .color-options {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .color-dot {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .color-dot:hover { transform: scale(1.12); }
+    .color-dot.selected {
+      border-color: #ffffff;
+      transform: scale(1.15);
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.7);
+    }
+
+    /* Danh sách Bản đồ */
+    .map-list { display: flex; flex-direction: column; gap: 7px; }
+    .map-card {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .map-card:hover { background: rgba(255, 255, 255, 0.11); }
+    .map-card.active {
+      background: rgba(0, 229, 255, 0.15);
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.3);
+    }
+    .map-thumb {
+      width: 56px;
+      height: 42px;
+      border-radius: 7px;
+      background: rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+    .map-info { flex: 1; min-width: 0; }
+    .map-top-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+
+    .diff-badge {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 99px;
+      text-transform: uppercase;
+    }
+    .diff-easy { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+    .diff-med { background: rgba(250, 204, 21, 0.22); color: #facc15; }
+    .diff-hard { background: rgba(249, 115, 22, 0.25); color: #fb923c; }
+    .diff-pro { background: rgba(236, 72, 153, 0.25); color: #f472b6; }
+
+    .pill-row { display: flex; gap: 5px; }
+    .pill-btn {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text-muted);
+      padding: 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill-btn.active {
+      background: var(--accent-cyan);
+      color: #090d16;
+      border-color: var(--accent-cyan);
+    }
+
+    /* Khu vực Phòng chờ Online P2P */
+    #online-panel {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      background: rgba(0, 0, 0, 0.26);
+      border: 1px solid rgba(0, 229, 255, 0.24);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .room-code-box {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .room-code-display {
+      flex: 1;
+      background: rgba(0, 229, 255, 0.12);
+      border: 1px dashed var(--accent-cyan);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      color: var(--accent-cyan);
+      text-align: center;
+    }
+    .lobby-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .lobby-player {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .status-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .online-status {
+      font-size: 11px;
+      color: var(--accent-yellow);
+      line-height: 1.4;
+    }
+
+    .garage-footer {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, var(--accent-red), #ff6b35);
+      border: none;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 900;
+      padding: 12px 34px;
+      border-radius: 12px;
+      cursor: pointer;
+      letter-spacing: 0.7px;
+      box-shadow: 0 8px 24px rgba(255, 42, 84, 0.5);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .primary-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(255, 42, 84, 0.65); }
+    .primary-btn:active { transform: scale(0.97); }
+    .primary-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .secondary-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 18px;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .secondary-btn:hover { background: rgba(255, 255, 255, 0.18); }
+
+    /* ================= HUD TRONG KHI ĐUA ================= */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .race-stats {
+      display: flex;
+      gap: 11px;
+      padding: 9px 13px;
+      align-items: center;
+    }
+    .stat-box { display: flex; flex-direction: column; }
+    .stat-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); font-weight: 700; }
+    .stat-value { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
+    .stat-value.highlight { color: var(--accent-cyan); }
+    .stat-value.pos { color: var(--accent-yellow); }
+    .divider { width: 1px; height: 26px; background: rgba(255, 255, 255, 0.12); }
+
+    .camera-bar {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+    }
+    .cam-buttons { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+    .cam-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-muted);
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cam-btn:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+    .cam-btn.active {
+      background: linear-gradient(135deg, var(--accent-red), #ff5e3a);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.4);
+    }
+    .cam-hint { font-size: 9.5px; color: var(--text-muted); }
+
+    /* Bảng xếp hạng trực tiếp */
+    .leaderboard-panel {
+      padding: 8px 11px;
+      min-width: 190px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .lb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 6px;
+    }
+    .lb-row.me {
+      background: rgba(0, 229, 255, 0.2);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      color: #fff;
+    }
+    .lb-rank { color: var(--accent-yellow); width: 20px; font-weight: 900; }
+    .lb-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+    .lb-lap { font-size: 10px; color: var(--text-muted); }
+
+    .hud-top-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 7px;
+    }
+
+    .minimap-wrap {
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    #minimap {
+      width: 144px;
+      height: 110px;
+      display: block;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.3);
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+
+    .controls-legend {
+      padding: 8px 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+    .controls-legend kbd {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      margin: 0 2px;
+    }
+
+    .speedo-panel {
+      padding: 10px 14px;
+      min-width: 205px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .speed-row { display: flex; align-items: baseline; justify-content: space-between; }
+    .speed-num {
+      font-size: 38px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      background: linear-gradient(180deg, #ffffff, #cbd5e1);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .speed-unit { font-size: 10.5px; font-weight: 700; color: var(--text-muted); margin-left: 3px; }
+    .gear-badge {
+      background: var(--accent-red);
+      color: #fff;
+      font-weight: 900;
+      font-size: 14px;
+      padding: 3px 9px;
+      border-radius: 7px;
+    }
+    .nitro-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: var(--accent-cyan);
+      margin-bottom: 3px;
+    }
+    .nitro-bar-bg {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .nitro-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #0099ff, #00e5ff, #7afcff);
+      border-radius: 99px;
+      transition: width 0.05s linear;
+    }
+
+    /* HUD riêng cho P2 khi Chia đôi màn hình */
+    #hud-p2-panel {
+      display: none;
+      position: fixed;
+      bottom: 12px;
+      right: 12px;
+      z-index: 11;
+      pointer-events: none;
+    }
+    #hud-p1-split-tag, #hud-p2-split-tag {
+      display: none;
+      position: fixed;
+      top: 10px;
+      z-index: 11;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      pointer-events: none;
+    }
+    #hud-p1-split-tag { left: 12px; color: var(--accent-cyan); }
+    #hud-p2-split-tag { right: 12px; color: var(--accent-yellow); }
+
+    /* ================= MODAL TẠM DỪNG & KẾT THÚC ================= */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: radial-gradient(circle at center, rgba(10, 15, 28, 0.72), rgba(4, 7, 14, 0.92));
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 470px;
+      padding: 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .finish-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      text-align: left;
+    }
+    .finish-table th {
+      color: var(--text-muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .finish-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-weight: 700;
+    }
+    .finish-table tr.me-row { background: rgba(0, 229, 255, 0.14); }
+    .btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+    #countdown-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #countdown-text {
+      font-size: 112px;
+      font-weight: 900;
+      font-style: italic;
+      color: #fff;
+      text-shadow: 0 10px 35px rgba(255, 42, 84, 0.85);
+    }
+
+    #toast-msg {
+      position: fixed;
+      top: 78px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      padding: 8px 18px;
+      border-radius: 99px;
+      background: rgba(0, 229, 255, 0.94);
+      color: #090d16;
+      font-weight: 800;
+      font-size: 12.5px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      white-space: nowrap;
+    }
+
+    /* ================= NÚT CẢM ỨNG MOBILE ================= */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      display: none;
+    }
+    #touch-controls.visible { display: block; }
+    .touch-left { position: absolute; bottom: 16px; left: 14px; display: flex; gap: 10px; pointer-events: auto; }
+    .touch-right { position: absolute; bottom: 16px; right: 14px; display: flex; gap: 8px; align-items: flex-end; pointer-events: auto; }
+    .t-btn {
+      width: 60px; height: 60px; border-radius: 16px;
+      background: rgba(12, 17, 28, 0.72); border: 2px solid rgba(255, 255, 255, 0.25);
+      color: #fff; font-size: 20px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      backdrop-filter: blur(6px); touch-action: none;
+    }
+    .t-btn:active, .t-btn.pressed { background: rgba(255, 42, 84, 0.82); border-color: #fff; transform: scale(0.94); }
+    .t-btn.nitro { background: rgba(0, 229, 255, 0.3); border-color: var(--accent-cyan); font-size: 11px; }
+
+    @media (max-width: 960px) {
+      #garage-overlay {
+        overflow-y: auto;
+        justify-content: flex-start;
+        gap: 10px;
+        pointer-events: auto;
+        background: rgba(7, 11, 20, 0.65);
+      }
+      .garage-main { flex-direction: column; flex: none; margin: 0; }
+      .garage-col { width: 100%; max-height: none; overflow: visible; }
+      .controls-legend, .cam-hint, .minimap-wrap { display: none; }
+      .hud-bottom { justify-content: center; margin-bottom: 76px; }
+      .speedo-panel { min-width: 165px; padding: 8px 12px; }
+      .speed-num { font-size: 30px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-container"></div>
+  <div id="split-divider"></div>
+
+  <!-- ================= GARAGE / MENU CHÍNH ================= -->
+  <div id="garage-overlay">
+    <div class="garage-header">
+      <div class="glass-panel brand-box">
+        <span class="brand-title">APEX MINI PRO</span>
+        <span class="brand-tag">HD 3D • MULTIPLAYER</span>
+      </div>
+
+      <div class="glass-panel mode-tabs" id="mode-tabs">
+        <button class="mode-tab active" data-mode="single">🏎️ Đua Đơn (AI)</button>
+        <button class="mode-tab" data-mode="split">👥 2 Người (Chia màn)</button>
+        <button class="mode-tab" data-mode="online">🌐 Đua Online (P2P)</button>
+      </div>
+
+      <div class="utility-btns">
+        <button class="icon-btn" id="btn-quality-garage" title="Chất lượng đồ họa">✨ Đồ họa: Cao</button>
+        <button class="icon-btn active" id="btn-nameplate-garage" title="Bảng tên 3D trên xe">🏷️ Tên 3D: Bật</button>
+        <button class="icon-btn" id="garage-mute">🔊 Âm thanh</button>
+      </div>
+    </div>
+
+    <div class="garage-main">
+      <!-- CỘT TRÁI: TÊN NGƯỜI CHƠI, CHỌN XE, MÀU SƠN -->
+      <div class="glass-panel garage-col">
+        <!-- Tab chọn chỉnh P1 hay P2 khi ở chế độ 2 người -->
+        <div class="sub-tabs" id="split-edit-tabs" style="display:none;">
+          <button class="sub-tab active" data-player="0">Chỉnh Người chơi 1 (WASD)</button>
+          <button class="sub-tab" data-player="1">Chỉnh Người chơi 2 (Mũi tên)</button>
+        </div>
+
+        <div class="section-title">
+          <span id="name-section-label">Tên Tay Đua</span>
+          <span style="color:var(--text-muted); font-size:10px;">Tự lưu</span>
+        </div>
+        <input type="text" id="input-player-name" class="text-input" maxlength="16" placeholder="Nhập tên của bạn..." />
+
+        <div class="section-title">
+          <span>Chọn Dòng Xe</span>
+          <span style="color:var(--text-muted); font-size:10px;">Live 3D</span>
+        </div>
+        <div class="car-grid" id="car-list"></div>
+
+        <div class="stats-box">
+          <div>
+            <div class="stat-bar-head"><span>Tốc độ tối đa</span><span id="st-speed-val">85</span></div>
+            <div class="stat-track"><div class="stat-fill" id="st-speed" style="width:85%; background:#ff2a54;"></div></div>
+          </div>
+          <div>
+            <div class="stat-bar-head"><span>Tăng tốc</span><span id="st-accel-val">80</span></div>
+            <div class="stat-track"><div class="stat-fill" id="st-accel" style="width:80%; background:#ff9500;"></div></div>
+          </div>
+          <div>
+            <div class="stat-bar-head"><span>Độ bám / Drift</span><span id="st-grip-val">82</span></div>
+            <div class="stat-track"><div class="stat-fill" id="st-grip" style="width:82%; background:#22c55e;"></div></div>
+          </div>
+          <div>
+            <div class="stat-bar-head"><span>Nitro Boost</span><span id="st-nitro-val">78</span></div>
+            <div class="stat-track"><div class="stat-fill" id="st-nitro" style="width:78%; background:#00e5ff;"></div></div>
+          </div>
+          <div class="car-perk" id="car-perk-text"></div>
+        </div>
+
+        <div class="section-title"><span>Màu Sơn Kim Loại</span></div>
+        <div class="color-options" id="color-options">
+          <div class="color-dot selected" data-color="#ff2a54" style="background:#ff2a54;" title="Đỏ Racing"></div>
+          <div class="color-dot" data-color="#00e5ff" style="background:#00e5ff;" title="Xanh Cyan"></div>
+          <div class="color-dot" data-color="#ffd000" style="background:#ffd000;" title="Vàng Chanh"></div>
+          <div class="color-dot" data-color="#ff7b00" style="background:#ff7b00;" title="Cam Neon"></div>
+          <div class="color-dot" data-color="#a855f7" style="background:#a855f7;" title="Tím Đêm"></div>
+          <div class="color-dot" data-color="#f8fafc" style="background:#f8fafc;" title="Trắng Ngọc"></div>
+        </div>
+      </div>
+
+      <!-- CỘT PHẢI: PHÒNG ONLINE (NẾU CHỌN) + BẢN ĐỒ + CÀI ĐẶT -->
+      <div class="glass-panel garage-col">
+        <!-- Khu vực Phòng chờ Online P2P -->
+        <div id="online-panel">
+          <div class="section-title">
+            <span>Phòng Đua Online (PeerJS P2P)</span>
+            <span id="online-role-badge" style="color:var(--accent-yellow);">Chưa kết nối</span>
+          </div>
+          <div class="sub-tabs" id="online-sub-tabs">
+            <button class="sub-tab active" data-tab="host">Tạo phòng (Chủ phòng)</button>
+            <button class="sub-tab" data-tab="join">Vào phòng bạn bè</button>
+          </div>
+
+          <div id="online-host-box" style="display:flex; flex-direction:column; gap:7px;">
+            <button class="secondary-btn" id="btn-create-room" style="padding:8px;">⚡ Tạo Mã Phòng Ngay</button>
+            <div class="room-code-box" id="room-code-wrap" style="display:none;">
+              <div class="room-code-display" id="room-code-text">APEX-0000</div>
+              <button class="icon-btn" id="btn-copy-code">📋 Chép</button>
+            </div>
+            <label style="font-size:11px; color:var(--text-muted); display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="chk-online-ai" checked /> Thêm xe AI lấp đủ 4 xe
+            </label>
+          </div>
+
+          <div id="online-join-box" style="display:none; flex-direction:column; gap:7px;">
+            <div style="display:flex; gap:6px;">
+              <input type="text" id="input-room-code" class="text-input" placeholder="Nhập mã (VD: APEX-1234)" style="text-transform:uppercase;" />
+              <button class="secondary-btn" id="btn-join-room" style="padding:8px 12px;">Vào</button>
+            </div>
+            <button class="icon-btn" id="btn-ready-toggle" style="display:none; width:100%;">✅ Bấm Sẵn Sàng</button>
+          </div>
+
+          <div class="online-status" id="online-status-msg">Chọn Tạo phòng hoặc nhập mã phòng để đua cùng bạn bè.</div>
+          <div class="lobby-list" id="lobby-player-list"></div>
+        </div>
+
+        <div class="section-title">
+          <span>Chọn Bản Đồ</span>
+          <span style="color:var(--text-muted); font-size:10px;">4 Địa Hình</span>
+        </div>
+        <div class="map-list" id="map-list"></div>
+
+        <div id="ai-diff-section">
+          <div class="section-title" style="margin-bottom:5px;"><span>Độ Khó AI</span></div>
+          <div class="pill-row" id="ai-diff-selector">
+            <button class="pill-btn" data-diff="easy">Dễ</button>
+            <button class="pill-btn active" data-diff="med">Trung bình</button>
+            <button class="pill-btn" data-diff="hard">Khó</button>
+          </div>
+        </div>
+
+        <div class="section-title"><span>Số Vòng Đua</span></div>
+        <div class="pill-row" id="lap-selector">
+          <button class="pill-btn" data-laps="2">2 Vòng</button>
+          <button class="pill-btn active" data-laps="3">3 Vòng</button>
+          <button class="pill-btn" data-laps="5">5 Vòng</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="garage-footer">
+      <button class="primary-btn" id="btn-start">🏁 BẮT ĐẦU ĐUA</button>
+    </div>
+  </div>
+
+  <!-- ================= HUD TRONG KHI ĐUA ================= -->
+  <div id="hud">
+    <div class="hud-top">
+      <div style="display:flex; flex-direction:column; gap:7px;">
+        <div class="glass-panel race-stats" id="hud-main-stats">
+          <div class="stat-box">
+            <span class="stat-label">Hạng</span>
+            <span class="stat-value pos" id="hud-pos">1/4</span>
+          </div>
+          <div class="divider"></div>
+          <div class="stat-box">
+            <span class="stat-label">Vòng</span>
+            <span class="stat-value" id="hud-lap">1/3</span>
+          </div>
+          <div class="divider"></div>
+          <div class="stat-box">
+            <span class="stat-label">Thời gian</span>
+            <span class="stat-value highlight" id="hud-time">00:00.0</span>
+          </div>
+          <div class="divider"></div>
+          <div class="stat-box">
+            <span class="stat-label">Tốt nhất</span>
+            <span class="stat-value" id="hud-best">--:--.-</span>
+          </div>
+        </div>
+
+        <!-- Bảng xếp hạng trực tiếp -->
+        <div class="glass-panel leaderboard-panel" id="hud-leaderboard"></div>
+      </div>
+
+      <div class="glass-panel camera-bar" id="hud-cam-bar">
+        <div class="cam-buttons" id="cam-buttons">
+          <button class="cam-btn active" data-cam="0">1. Thứ 3</button>
+          <button class="cam-btn" data-cam="1">2. Buồng lái</button>
+          <button class="cam-btn" data-cam="2">3. Từ trên</button>
+          <button class="cam-btn" data-cam="3">4. Cạnh xe</button>
+          <button class="cam-btn" data-cam="4">5. Trực thăng</button>
+        </div>
+        <div class="cam-hint" id="cam-hint-text">Nhấn phím <b>C</b> để đổi góc nhìn</div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="utility-btns">
+          <button class="icon-btn" id="btn-touch-toggle">📱 Cảm ứng</button>
+          <button class="icon-btn" id="btn-mute">🔊 Loa</button>
+          <button class="icon-btn" id="btn-reset" title="Đặt lại xe (Phím R)">↺ (R)</button>
+          <button class="icon-btn" id="btn-pause" title="Tạm dừng (P / ESC)">⏸ Menu</button>
+        </div>
+        <div class="glass-panel minimap-wrap">
+          <canvas id="minimap" width="144" height="110"></canvas>
+          <span class="stat-label" id="hud-map-name" style="color:#fff;">VỊNH XANH</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="glass-panel controls-legend" id="hud-controls-legend">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> Lái xe &nbsp; <kbd>Shift</kbd>/<kbd>Space</kbd> Nitro</div>
+        <div><kbd>C</kbd> Đổi góc nhìn &nbsp; <kbd>R</kbd> Đặt lại xe &nbsp; <kbd>P</kbd>/<kbd>ESC</kbd> Tạm dừng</div>
+      </div>
+
+      <div class="glass-panel speedo-panel" id="hud-p1-speedo">
+        <div class="speed-row">
+          <div>
+            <span class="speed-num" id="hud-speed">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <span class="gear-badge" id="hud-gear">N</span>
+        </div>
+        <div>
+          <div class="nitro-label-row">
+            <span id="p1-nitro-label">NITRO BOOST</span>
+            <span id="hud-nitro-pct">100%</span>
+          </div>
+          <div class="nitro-bar-bg"><div class="nitro-bar-fill" id="hud-nitro-bar"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nhãn & Đồng hồ riêng cho Chế độ 2 Người Chia Đôi Màn Hình -->
+  <div class="glass-panel" id="hud-p1-split-tag">P1: Tay Đua #1 • Hạng 1 • Vòng 1/3 • [C] Cam</div>
+  <div class="glass-panel" id="hud-p2-split-tag">P2: Tay Đua #2 • Hạng 2 • Vòng 1/3 • [V] Cam</div>
+  <div class="glass-panel speedo-panel" id="hud-p2-panel">
+    <div class="speed-row">
+      <div>
+        <span class="speed-num" id="hud-p2-speed">0</span>
+        <span class="speed-unit">KM/H</span>
+      </div>
+      <span class="gear-badge" id="hud-p2-gear" style="background:var(--accent-yellow); color:#090d16;">N</span>
+    </div>
+    <div>
+      <div class="nitro-label-row" style="color:var(--accent-yellow);">
+        <span>P2 NITRO (R-Shift / Enter)</span>
+        <span id="hud-p2-nitro-pct">100%</span>
+      </div>
+      <div class="nitro-bar-bg"><div class="nitro-bar-fill" id="hud-p2-nitro-bar" style="background:linear-gradient(90deg,#f59e0b,#ffd000);"></div></div>
+    </div>
+  </div>
+
+  <!-- Nút cảm ứng Mobile -->
+  <div id="touch-controls">
+    <div class="touch-left">
+      <button class="t-btn" id="t-left">◀</button>
+      <button class="t-btn" id="t-right">▶</button>
+    </div>
+    <div class="touch-right">
+      <button class="t-btn nitro" id="t-nitro">NITRO</button>
+      <button class="t-btn" id="t-brake">▼</button>
+      <button class="t-btn" id="t-gas">▲</button>
+    </div>
+  </div>
+
+  <div id="countdown-overlay"><div id="countdown-text">3</div></div>
+  <div id="toast-msg">Thông báo</div>
+
+  <!-- Modal Tạm Dừng -->
+  <div class="modal-overlay" id="pause-modal">
+    <div class="glass-panel modal-card">
+      <h2 class="brand-title">TẠM DỪNG</h2>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div class="section-title"><span>Chất lượng Đồ họa</span></div>
+        <div class="pill-row" id="pause-quality-row">
+          <button class="pill-btn" data-q="low">Thấp</button>
+          <button class="pill-btn" data-q="med">Trung bình</button>
+          <button class="pill-btn active" data-q="high">Cao</button>
+        </div>
+        <button class="icon-btn active" id="btn-nameplate-pause" style="width:100%;">🏷️ Bảng tên 3D trên xe: Bật</button>
+      </div>
+      <div class="btn-row">
+        <button class="primary-btn" id="btn-resume">▶ TIẾP TỤC</button>
+        <button class="secondary-btn" id="btn-pause-restart">↺ ĐUA LẠI</button>
+        <button class="secondary-btn" id="btn-pause-garage">🏠 VỀ GARAGE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Tổng Kết -->
+  <div class="modal-overlay" id="finish-modal">
+    <div class="glass-panel modal-card">
+      <h2 class="brand-title" id="finish-title">🏆 HOÀN THÀNH!</h2>
+      <p style="font-size:12.5px; color:var(--text-muted);" id="finish-sub"></p>
+      <table class="finish-table">
+        <thead>
+          <tr><th>#</th><th>Tay Đua</th><th>Xe</th><th>Tổng TG</th><th>Vòng Nhanh</th></tr>
+        </thead>
+        <tbody id="finish-tbody"></tbody>
+      </table>
+      <div class="btn-row">
+        <button class="primary-btn" id="btn-restart">↺ ĐUA LẠI</button>
+        <button class="secondary-btn" id="btn-finish-garage">🏠 VỀ GARAGE</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * APEX MINI PRO - ĐUA XE 3D ĐA GÓC NHÌN & MULTIPLAYER
+     * 100% Procedural Three.js r128 + PeerJS P2P + Web Audio API
+     * =========================================================================
+     */
+
+    // =========================================================================
+    // 1. HỆ THỐNG ÂM THANH WEB AUDIO API (Động cơ, Drift, Nitro, Va chạm)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.initialized = false;
+        this.profile = { baseFreq: 55, maxFreq: 195, wave: 'sawtooth', filter: 320 };
+      }
+
+      init() {
+        if (this.initialized) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+
+          this.engineOsc = this.ctx.createOscillator();
+          this.engineOsc.type = 'sawtooth';
+          this.engineOsc.frequency.value = 55;
+
+          this.engineSubOsc = this.ctx.createOscillator();
+          this.engineSubOsc.type = 'triangle';
+          this.engineSubOsc.frequency.value = 28;
+
+          this.engineFilter = this.ctx.createBiquadFilter();
+          this.engineFilter.type = 'lowpass';
+          this.engineFilter.frequency.value = 320;
+
+          this.engineGain = this.ctx.createGain();
+          this.engineGain.gain.value = 0;
+
+          this.engineOsc.connect(this.engineFilter);
+          this.engineSubOsc.connect(this.engineFilter);
+          this.engineFilter.connect(this.engineGain);
+          this.engineGain.connect(this.ctx.destination);
+          this.engineOsc.start();
+          this.engineSubOsc.start();
+
+          // White noise buffer cho Nitro & tiếng rít lốp Drift
+          const bufSize = this.ctx.sampleRate * 2;
+          const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+          // Nitro noise
+          const nitroSrc = this.ctx.createBufferSource();
+          nitroSrc.buffer = noiseBuf;
+          nitroSrc.loop = true;
+          const nitroFilter = this.ctx.createBiquadFilter();
+          nitroFilter.type = 'bandpass';
+          nitroFilter.frequency.value = 980;
+          this.nitroGain = this.ctx.createGain();
+          this.nitroGain.gain.value = 0;
+          nitroSrc.connect(nitroFilter);
+          nitroFilter.connect(this.nitroGain);
+          this.nitroGain.connect(this.ctx.destination);
+          nitroSrc.start();
+
+          // Drift screech noise
+          const driftSrc = this.ctx.createBufferSource();
+          driftSrc.buffer = noiseBuf;
+          driftSrc.loop = true;
+          const driftFilter = this.ctx.createBiquadFilter();
+          driftFilter.type = 'bandpass';
+          driftFilter.frequency.value = 1850;
+          driftFilter.Q.value = 5;
+          this.driftGain = this.ctx.createGain();
+          this.driftGain.gain.value = 0;
+          driftSrc.connect(driftFilter);
+          driftFilter.connect(this.driftGain);
+          this.driftGain.connect(this.ctx.destination);
+          driftSrc.start();
+
+          this.initialized = true;
+          this.applyProfile(this.profile);
+        } catch (e) {
+          console.warn('Web Audio không khả dụng:', e);
+        }
+      }
+
+      applyProfile(profile) {
+        this.profile = profile;
+        if (!this.initialized || !this.ctx) return;
+        this.engineOsc.type = profile.wave;
+        this.engineFilter.frequency.setTargetAtTime(profile.filter, this.ctx.currentTime, 0.05);
+      }
+
+      updateEngine(speedRatio, isNitro, isDrifting, isRunning) {
+        if (!this.initialized || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        if (this.muted || !isRunning) {
+          this.engineGain.gain.setTargetAtTime(0, now, 0.08);
+          this.nitroGain.gain.setTargetAtTime(0, now, 0.08);
+          this.driftGain.gain.setTargetAtTime(0, now, 0.08);
+          return;
+        }
+        const ratio = Math.min(1.25, Math.abs(speedRatio));
+        const pitch = this.profile.baseFreq + ratio * (this.profile.maxFreq - this.profile.baseFreq) + (isNitro ? 44 : 0);
+        this.engineOsc.frequency.setTargetAtTime(pitch, now, 0.05);
+        this.engineSubOsc.frequency.setTargetAtTime(pitch * 0.5, now, 0.05);
+        this.engineGain.gain.setTargetAtTime(0.045 + ratio * 0.045, now, 0.08);
+        this.nitroGain.gain.setTargetAtTime(isNitro ? 0.08 : 0, now, 0.06);
+        this.driftGain.gain.setTargetAtTime(isDrifting ? 0.055 : 0, now, 0.07);
+      }
+
+      playBeep(freq = 440, dur = 0.14, vol = 0.12) {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + dur);
+      }
+
+      playCrash() {
+        if (!this.initialized || !this.ctx || this.muted) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(35, this.ctx.currentTime + 0.16);
+        gain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.16);
+      }
+
+      playLapChime() {
+        this.playBeep(660, 0.12, 0.12);
+        setTimeout(() => this.playBeep(880, 0.22, 0.15), 110);
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        document.getElementById('garage-mute').textContent = this.muted ? '🔇 Tắt tiếng' : '🔊 Âm thanh';
+        document.getElementById('btn-mute').textContent = this.muted ? '🔇 Loa' : '🔊 Loa';
+      }
+    }
+    const sound = new SoundEngine();
+
+    // =========================================================================
+    // 2. DỮ LIỆU 4 DÒNG XE & 4 BẢN ĐỒ
+    // =========================================================================
+    const CAR_CONFIGS = [
+      {
+        id: 'gt', name: 'GT Sport', tag: 'Cân bằng',
+        stats: { speed: 84, accel: 80, grip: 84, nitro: 78 },
+        perk: 'Cân bằng hoàn hảo giữa tốc độ, tăng tốc và độ bám đường.',
+        physics: { maxSpeed: 50, nitroMax: 66, accel: 34, steerRate: 4.3, grip: 0.92, nitroDrain: 28, nitroRegen: 12, offroadKeep: 0.44 },
+        cockpitY: 1.52,
+        sound: { baseFreq: 55, maxFreq: 195, wave: 'sawtooth', filter: 340 }
+      },
+      {
+        id: 'f1', name: 'Formula F1', tag: 'Siêu tốc',
+        stats: { speed: 98, accel: 89, grip: 96, nitro: 76 },
+        perk: 'Tốc độ đỉnh cao & bẻ lái siêu nhạy. Tiếng động cơ F1 ré cao.',
+        physics: { maxSpeed: 57, nitroMax: 73, accel: 38, steerRate: 5.0, grip: 0.98, nitroDrain: 33, nitroRegen: 11, offroadKeep: 0.32 },
+        cockpitY: 1.22,
+        sound: { baseFreq: 95, maxFreq: 350, wave: 'sawtooth', filter: 680 }
+      },
+      {
+        id: 'muscle', name: 'Muscle Drift', tag: 'Cơ bắp',
+        stats: { speed: 88, accel: 96, grip: 74, nitro: 98 },
+        perk: 'Tăng tốc cực bốc, Nitro siêu mạnh & hồi nhanh, dễ drift mượt.',
+        physics: { maxSpeed: 52, nitroMax: 74, accel: 42, steerRate: 4.5, grip: 0.78, nitroDrain: 21, nitroRegen: 18, offroadKeep: 0.48 },
+        cockpitY: 1.58,
+        sound: { baseFreq: 40, maxFreq: 140, wave: 'sawtooth', filter: 220 }
+      },
+      {
+        id: 'offroad', name: 'Off-Road 4x4', tag: 'Địa hình',
+        stats: { speed: 78, accel: 83, grip: 95, nitro: 85 },
+        perk: 'Gầm cao bánh lớn, bám đường cực tốt và không sợ chạy lề đường!',
+        physics: { maxSpeed: 47, nitroMax: 63, accel: 35, steerRate: 4.2, grip: 0.96, nitroDrain: 25, nitroRegen: 15, offroadKeep: 0.88 },
+        cockpitY: 2.02,
+        sound: { baseFreq: 44, maxFreq: 150, wave: 'triangle', filter: 250 }
+      }
+    ];
+
+    const MAP_CONFIGS = [
+      {
+        id: 'bay', name: 'Vịnh Xanh', diff: 'Dễ', diffClass: 'diff-easy',
+        desc: 'Bờ biển nắng đẹp, cây cọ & khán đài',
+        roadWidth: 9.8, surfaceGrip: 1.0,
+        skyTop: '#1d78d8', skyMid: '#6fc3f7', skyBot: '#d9f2ff', sunColor: '#fff7cc', isNight: false,
+        fogColor: 0x8fd3f4, hemiTop: 0xffffff, hemiBot: 0x3b7a3e, sunLightColor: 0xfffbeb, sunInt: 1.15,
+        groundColor: '#2e7d32', groundAccent: '#3d9142', roadColor: '#2a2f38',
+        lineColor: 'rgba(255,255,255,0.88)', curbA: '#e11d48', curbB: '#f8fafc', gantryColor: 0xff2a54,
+        points: [[0,85],[72,85],[126,52],[134,-12],[92,-68],[42,-46],[12,-96],[-56,-104],[-122,-58],[-128,16],[-88,76],[-44,85]]
+      },
+      {
+        id: 'desert', name: 'Sa Mạc Đỏ', diff: 'Trung bình', diffClass: 'diff-med',
+        desc: 'Hẻm núi hoàng hôn, đường rộng tốc độ cao',
+        roadWidth: 10.6, surfaceGrip: 0.94,
+        skyTop: '#5b2c6f', skyMid: '#d96b43', skyBot: '#ffd08a', sunColor: '#ffae42', isNight: false,
+        fogColor: 0xd97b54, hemiTop: 0xffd2a6, hemiBot: 0x8c4a27, sunLightColor: 0xffb366, sunInt: 1.25,
+        groundColor: '#c96f3b', groundAccent: '#b05929', roadColor: '#362e2c',
+        lineColor: 'rgba(255,208,0,0.88)', curbA: '#f59e0b', curbB: '#1f2937', gantryColor: 0xf59e0b,
+        points: [[0,100],[95,100],[148,55],[142,-15],[78,-28],[115,-92],[35,-122],[-45,-80],[-110,-110],[-145,-35],[-105,35],[-128,88],[-65,100]]
+      },
+      {
+        id: 'snow', name: 'Đỉnh Tuyết', diff: 'Khó', diffClass: 'diff-hard',
+        desc: 'Tuyết rơi trắng xóa, mặt đường trơn dễ drift',
+        roadWidth: 8.8, surfaceGrip: 0.68,
+        skyTop: '#6488b0', skyMid: '#b5d3ed', skyBot: '#eaf4fc', sunColor: '#ffffff', isNight: false,
+        fogColor: 0xdbeafe, hemiTop: 0xf0f9ff, hemiBot: 0x94a3b8, sunLightColor: 0xe0f2fe, sunInt: 1.0,
+        groundColor: '#e2ecf5', groundAccent: '#cbdce9', roadColor: '#475569',
+        lineColor: 'rgba(186,230,253,0.92)', curbA: '#0284c7', curbB: '#ffffff', gantryColor: 0x0284c7,
+        points: [[0,92],[65,92],[115,65],[85,15],[132,-30],[98,-95],[32,-62],[-15,-112],[-88,-88],[-65,-25],[-128,12],[-102,78],[-50,92]]
+      },
+      {
+        id: 'neon', name: 'Đô Thị Neon', diff: 'Thử thách', diffClass: 'diff-pro',
+        desc: 'Đua đêm thành phố, vòm neon & đèn gầm xe',
+        roadWidth: 9.2, surfaceGrip: 0.96,
+        skyTop: '#040612', skyMid: '#111638', skyBot: '#291547', sunColor: '#c4b5fd', isNight: true,
+        fogColor: 0x0b1026, hemiTop: 0x6d28d9, hemiBot: 0x0f172a, sunLightColor: 0x818cf8, sunInt: 0.75,
+        groundColor: '#0c1222', groundAccent: '#1e1b4b', roadColor: '#131726',
+        lineColor: '#00e5ff', curbA: '#00e5ff', curbB: '#ff2a85', gantryColor: 0x00e5ff,
+        points: [[0,95],[85,95],[130,50],[130,-45],[80,-95],[20,-95],[20,-35],[-40,-35],[-40,-95],[-115,-95],[-135,-30],[-135,55],[-85,95]]
+      }
+    ];
+
+    const AI_NAMES = ['Minh Turbo', 'Khang Drift', 'Linh Apex', 'Huy Nitro'];
+
+    // =========================================================================
+    // 3. KHỞI TẠO THREE.JS RENDERER CAO CẤP & CÀI ĐẶT CHẤT LƯỢNG ĐỒ HỌA
+    // =========================================================================
+    const container = document.getElementById('game-container');
+    const scene = new THREE.Scene();
+    const cameraP1 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 850);
+    const cameraP2 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 850);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b7a3e, 0.72);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    dirLight.position.set(80, 120, 60);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 320;
+    const shadowExtent = 75;
+    dirLight.shadow.camera.left = -shadowExtent;
+    dirLight.shadow.camera.right = shadowExtent;
+    dirLight.shadow.camera.top = shadowExtent;
+    dirLight.shadow.camera.bottom = -shadowExtent;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+    scene.add(dirLight.target);
+
+    const trackGroup = new THREE.Group();
+    scene.add(trackGroup);
+
+    // Chất lượng đồ họa: 'low' | 'med' | 'high'
+    let qualityLevel = localStorage.getItem('apex_quality') || 'high';
+    let showNameplates = localStorage.getItem('apex_nameplates') !== 'false';
+    let maxParticles = 95;
+
+    function applyQuality(level) {
+      qualityLevel = level;
+      localStorage.setItem('apex_quality', level);
+      if (level === 'low') {
+        renderer.setPixelRatio(1);
+        renderer.shadowMap.enabled = false;
+        maxParticles = 30;
+      } else if (level === 'med') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.35));
+        renderer.shadowMap.enabled = true;
+        dirLight.shadow.mapSize.set(1024, 1024);
+        maxParticles = 60;
+      } else {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.85));
+        renderer.shadowMap.enabled = true;
+        dirLight.shadow.mapSize.set(2048, 2048);
+        maxParticles = 100;
+      }
+      if (dirLight.shadow.map) { dirLight.shadow.map.dispose(); dirLight.shadow.map = null; }
+      const labelMap = { low: 'Thấp', med: 'Trung bình', high: 'Cao' };
+      document.getElementById('btn-quality-garage').textContent = '✨ Đồ họa: ' + labelMap[level];
+      document.querySelectorAll('#pause-quality-row .pill-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.q === level);
+      });
+    }
+
+    // =========================================================================
+    // 4. PROCEDURAL TEXTURES & ENVIRONMENT MAP (PHẢN CHIẾU KIM LOẠI)
+    // =========================================================================
+    let currentEnvMap = null;
+
+    function createEnvCubeTexture(mapCfg) {
+      const faces = [];
+      for (let i = 0; i < 6; i++) {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 128);
+        if (i === 2) { // top
+          grad.addColorStop(0, mapCfg.skyTop);
+          grad.addColorStop(1, mapCfg.skyMid);
+        } else if (i === 3) { // bottom
+          grad.addColorStop(0, mapCfg.groundColor);
+          grad.addColorStop(1, '#111827');
+        } else {
+          grad.addColorStop(0, mapCfg.skyTop);
+          grad.addColorStop(0.55, mapCfg.skyMid);
+          grad.addColorStop(0.65, mapCfg.skyBot);
+          grad.addColorStop(1, mapCfg.groundColor);
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+        faces.push(c);
+      }
+      const cubeTex = new THREE.CubeTexture(faces);
+      cubeTex.needsUpdate = true;
+      return cubeTex;
+    }
+
+    function createSkyDome(mapCfg) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, mapCfg.skyTop);
+      grad.addColorStop(0.5, mapCfg.skyMid);
+      grad.addColorStop(0.75, mapCfg.skyBot);
+      grad.addColorStop(1, mapCfg.groundColor);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      if (mapCfg.isNight) {
+        for (let i = 0; i < 240; i++) {
+          ctx.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.7})`;
+          ctx.fillRect(Math.random() * 512, Math.random() * 140, 1.5, 1.5);
+        }
+      } else {
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        for (let i = 0; i < 24; i++) {
+          ctx.beginPath();
+          ctx.ellipse(Math.random() * 512, 50 + Math.random() * 65, 22 + Math.random() * 35, 8 + Math.random() * 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Mặt trời / Mặt trăng phát sáng
+      const sunGrad = ctx.createRadialGradient(380, 75, 4, 380, 75, 42);
+      sunGrad.addColorStop(0, mapCfg.sunColor);
+      sunGrad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath();
+      ctx.arc(380, 75, 42, 0, Math.PI * 2);
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(620, 24, 16),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
+      );
+      return dome;
+    }
+
+    function createRoadTexture(mapCfg) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = mapCfg.roadColor;
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 5500; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${0.03 + Math.random() * 0.06})`;
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+      }
+      ctx.fillStyle = mapCfg.lineColor;
+      ctx.fillRect(14, 0, 14, 512);
+      ctx.fillRect(484, 0, 14, 512);
+      ctx.fillStyle = mapCfg.isNight ? 'rgba(255,42,133,0.85)' : 'rgba(255,255,255,0.5)';
+      ctx.fillRect(250, 35, 12, 175);
+      ctx.fillRect(250, 290, 12, 175);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 62);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createCurbTexture(cA, cB) {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = cA; ctx.fillRect(0, 0, 64, 64);
+      ctx.fillStyle = cB; ctx.fillRect(0, 64, 64, 64);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(1, 96);
+      return tex;
+    }
+
+    function createGroundTexture(c1, c2) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = c1; ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 2000; i++) {
+        ctx.fillStyle = c2;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 4, 4);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(48, 48);
+      return tex;
+    }
+
+    function createCheckerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      const s = 16;
+      for (let y = 0; y < 64; y += s) {
+        for (let x = 0; x < 256; x += s) {
+          ctx.fillStyle = ((x / s + y / s) % 2 === 0) ? '#ffffff' : '#111827';
+          ctx.fillRect(x, y, s, s);
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createBuildingTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0c1224';
+      ctx.fillRect(0, 0, 128, 256);
+      const colors = ['#00e5ff', '#ff2a85', '#ffd000', '#a855f7'];
+      for (let y = 12; y < 248; y += 20) {
+        for (let x = 10; x < 118; x += 18) {
+          if (Math.random() > 0.3) {
+            ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+            ctx.fillRect(x, y, 10, 12);
+          }
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+    const neonBuildingTex = createBuildingTexture();
+
+    // =========================================================================
+    // 5. XÂY DỰNG BẢN ĐỒ 3D CHI TIẾT & ĐÈN TÍN HIỆU XUẤT PHÁT
+    // =========================================================================
+    const TRACK_SAMPLES = 280;
+    const CURB_WIDTH = 1.4;
+    let currentMapIndex = 0;
+    let currentMap = MAP_CONFIGS[0];
+    let trackCurve = null;
+    let trackPoints = [];
+    let ROAD_HALF_WIDTH = 9.8;
+    let BARRIER_OFFSET = 14.5;
+    let gantryLights = [];
+    let snowParticles = null;
+
+    function buildMap(mapIdx) {
+      currentMapIndex = mapIdx;
+      currentMap = MAP_CONFIGS[mapIdx];
+      ROAD_HALF_WIDTH = currentMap.roadWidth;
+      BARRIER_OFFSET = ROAD_HALF_WIDTH + CURB_WIDTH + 3.4;
+      gantryLights = [];
+      snowParticles = null;
+
+      while (trackGroup.children.length > 0) trackGroup.remove(trackGroup.children[0]);
+
+      currentEnvMap = createEnvCubeTexture(currentMap);
+      scene.fog = new THREE.Fog(currentMap.fogColor, 140, 520);
+      hemiLight.color.setHex(currentMap.hemiTop);
+      hemiLight.groundColor.setHex(currentMap.hemiBot);
+      dirLight.color.setHex(currentMap.sunLightColor);
+      dirLight.intensity = currentMap.sunInt;
+
+      // Sky Dome
+      trackGroup.add(createSkyDome(currentMap));
+
+      // Mặt đất
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(1300, 1300),
+        new THREE.MeshStandardMaterial({
+          map: createGroundTexture(currentMap.groundColor, currentMap.groundAccent),
+          roughness: 0.92, metalness: 0.04
+        })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = -0.15;
+      ground.receiveShadow = true;
+      trackGroup.add(ground);
+
+      // Mặt biển lấp lánh ở map Vịnh Xanh
+      if (currentMap.id === 'bay') {
+        const sea = new THREE.Mesh(
+          new THREE.PlaneGeometry(1600, 500),
+          new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.15, metalness: 0.6, envMap: currentEnvMap })
+        );
+        sea.rotation.x = -Math.PI / 2;
+        sea.position.set(0, -0.08, 340);
+        trackGroup.add(sea);
+      }
+
+      // Đường cong Spline
+      const vecs = currentMap.points.map(([x, z]) => new THREE.Vector3(x, 0, z));
+      trackCurve = new THREE.CatmullRomCurve3(vecs, true, 'catmullrom', 0.45);
+      trackPoints = trackCurve.getSpacedPoints(TRACK_SAMPLES);
+
+      function addRibbon(offL, offR, yH, mat) {
+        const pos = [], uvs = [], idx = [];
+        for (let i = 0; i <= TRACK_SAMPLES; i++) {
+          const t = (i % TRACK_SAMPLES) / TRACK_SAMPLES;
+          const pt = trackCurve.getPointAt(t);
+          const tan = trackCurve.getTangentAt(t).normalize();
+          const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+          const pL = pt.clone().addScaledVector(right, offL);
+          const pR = pt.clone().addScaledVector(right, offR);
+          pos.push(pL.x, yH, pL.z, pR.x, yH, pR.z);
+          uvs.push(0, i / TRACK_SAMPLES, 1, i / TRACK_SAMPLES);
+          if (i < TRACK_SAMPLES) {
+            const b = i * 2;
+            idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.receiveShadow = true;
+        trackGroup.add(mesh);
+      }
+
+      const roadMat = currentMap.isNight
+        ? new THREE.MeshStandardMaterial({ map: createRoadTexture(currentMap), roughness: 0.35, metalness: 0.25, envMap: currentEnvMap })
+        : new THREE.MeshStandardMaterial({ map: createRoadTexture(currentMap), roughness: 0.78, metalness: 0.08 });
+      addRibbon(-ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, 0.02, roadMat);
+
+      const curbMat = currentMap.isNight
+        ? new THREE.MeshBasicMaterial({ map: createCurbTexture(currentMap.curbA, currentMap.curbB) })
+        : new THREE.MeshLambertMaterial({ map: createCurbTexture(currentMap.curbA, currentMap.curbB) });
+      addRibbon(-ROAD_HALF_WIDTH - CURB_WIDTH, -ROAD_HALF_WIDTH, 0.09, curbMat);
+      addRibbon(ROAD_HALF_WIDTH, ROAD_HALF_WIDTH + CURB_WIDTH, 0.09, curbMat);
+
+      // Vạch đích & Cổng xuất phát 3D có 3 đèn tín hiệu
+      const startPt = trackCurve.getPointAt(0);
+      const startTan = trackCurve.getTangentAt(0).normalize();
+      const startAngle = Math.atan2(startTan.x, startTan.z);
+
+      const lineMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, 3.8),
+        new THREE.MeshLambertMaterial({ map: createCheckerTexture() })
+      );
+      lineMesh.rotation.x = -Math.PI / 2;
+      lineMesh.rotation.z = -startAngle + Math.PI / 2;
+      lineMesh.position.set(startPt.x, 0.06, startPt.z);
+      trackGroup.add(lineMesh);
+
+      const gantry = new THREE.Group();
+      gantry.position.copy(startPt);
+      gantry.rotation.y = startAngle;
+      const pMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
+      const pL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 9.6, 1.1), pMat);
+      pL.position.set(-ROAD_HALF_WIDTH - 1.6, 4.8, 0);
+      const pR = pL.clone(); pR.position.x = ROAD_HALF_WIDTH + 1.6;
+      const topBar = new THREE.Mesh(
+        new THREE.BoxGeometry((ROAD_HALF_WIDTH + 2.2) * 2, 2.3, 1.5),
+        new THREE.MeshStandardMaterial({ color: currentMap.gantryColor, roughness: 0.3, metalness: 0.4 })
+      );
+      topBar.position.y = 9.0;
+      gantry.add(pL, pR, topBar);
+
+      [-3, 0, 3].forEach((x) => {
+        const lamp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.55, 12, 12),
+          new THREE.MeshBasicMaterial({ color: 0x334155 })
+        );
+        lamp.position.set(x, 7.6, -0.8);
+        gantry.add(lamp);
+        gantryLights.push(lamp);
+      });
+      trackGroup.add(gantry);
+
+      // Cảnh quan từng bản đồ
+      buildSceneryForMap(currentMap.id);
+
+      // Tuyết rơi ở Đỉnh Tuyết
+      if (currentMap.id === 'snow') {
+        const count = 450;
+        const posArr = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          posArr[i * 3] = (Math.random() - 0.5) * 320;
+          posArr[i * 3 + 1] = Math.random() * 65;
+          posArr[i * 3 + 2] = (Math.random() - 0.5) * 320;
+        }
+        const sGeo = new THREE.BufferGeometry();
+        sGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        snowParticles = new THREE.Points(sGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.85, transparent: true, opacity: 0.85 }));
+        trackGroup.add(snowParticles);
+      }
+
+      // Cập nhật envMap cho các xe đang có
+      racers.forEach((r) => {
+        if (r.car && r.car.bodyMat) {
+          r.car.bodyMat.envMap = currentEnvMap;
+          r.car.bodyMat.needsUpdate = true;
+        }
+        if (r.car && r.car.underglow) r.car.underglow.visible = currentMap.isNight;
+        if (r.car && r.car.headBeams) r.car.headBeams.forEach((b) => { b.visible = currentMap.isNight; });
+      });
+
+      document.getElementById('hud-map-name').textContent = currentMap.name.toUpperCase();
+    }
+
+    function isSafeForScenery(pos, extraMargin = 4) {
+      const minSafe = BARRIER_OFFSET + extraMargin;
+      for (let i = 0; i < trackPoints.length; i += 3) {
+        if (pos.distanceTo(trackPoints[i]) < minSafe) return false;
+      }
+      return true;
+    }
+
+    function buildSceneryForMap(type) {
+      const step = type === 'neon' ? 9 : 6;
+      for (let i = 0; i < TRACK_SAMPLES; i += step) {
+        const t = i / TRACK_SAMPLES;
+        const pt = trackCurve.getPointAt(t);
+        const tan = trackCurve.getTangentAt(t).normalize();
+        const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+
+        // Vòm Neon bắc ngang đường ở Đô Thị Neon
+        if (type === 'neon' && i % 36 === 18) {
+          const arch = new THREE.Mesh(
+            new THREE.TorusGeometry(ROAD_HALF_WIDTH + 1.8, 0.35, 8, 24, Math.PI),
+            new THREE.MeshBasicMaterial({ color: i % 72 === 18 ? 0x00e5ff : 0xff2a85 })
+          );
+          arch.position.set(pt.x, 0, pt.z);
+          arch.rotation.y = Math.atan2(tan.x, tan.z);
+          trackGroup.add(arch);
+        }
+
+        [-1, 1].forEach((side) => {
+          const dist = BARRIER_OFFSET + (type === 'neon' ? 11 : 7) + Math.random() * 18;
+          const pos = pt.clone().addScaledVector(right, side * dist);
+          if (!isSafeForScenery(pos, type === 'neon' ? 8 : 3.5)) return;
+
+          if (type === 'bay') {
+            if (i % 24 === 0 && side === -1) {
+              // Khán đài nhỏ
+              const stand = new THREE.Mesh(
+                new THREE.BoxGeometry(14, 5.5, 6),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 })
+              );
+              stand.position.set(pos.x, 2.75, pos.z);
+              stand.rotation.y = Math.atan2(tan.x, tan.z);
+              trackGroup.add(stand);
+            } else {
+              // Cây cọ / cây xanh
+              const tree = new THREE.Group();
+              const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 4.5, 6), new THREE.MeshLambertMaterial({ color: 0x7c4d2b }));
+              trunk.position.y = 2.25;
+              const crown = new THREE.Mesh(new THREE.ConeGeometry(3.0, 5.2, 7), new THREE.MeshLambertMaterial({ color: Math.random() > 0.5 ? 0x16a34a : 0x15803d }));
+              crown.position.y = 5.8;
+              tree.add(trunk, crown);
+              tree.position.set(pos.x, 0, pos.z);
+              trackGroup.add(tree);
+            }
+          } else if (type === 'desert') {
+            if (Math.random() > 0.4) {
+              const cactus = new THREE.Group();
+              const cMat = new THREE.MeshLambertMaterial({ color: 0x2f7d32 });
+              const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 4.8, 7), cMat);
+              body.position.y = 2.4;
+              const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 2.0, 6), cMat);
+              arm.position.set(0.8, 3.0, 0); arm.rotation.z = -Math.PI / 3;
+              cactus.add(body, arm);
+              cactus.position.set(pos.x, 0, pos.z);
+              cactus.rotation.y = Math.random() * Math.PI;
+              trackGroup.add(cactus);
+            } else {
+              const rock = new THREE.Mesh(
+                new THREE.DodecahedronGeometry(4.2 + Math.random() * 4.5, 0),
+                new THREE.MeshStandardMaterial({ color: 0x9c4a24, roughness: 0.9 })
+              );
+              rock.position.set(pos.x, 2.5, pos.z);
+              rock.scale.y = 0.9 + Math.random() * 1.1;
+              trackGroup.add(rock);
+            }
+          } else if (type === 'snow') {
+            const pine = new THREE.Group();
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 2.4, 6), new THREE.MeshLambertMaterial({ color: 0x4a3525 }));
+            trunk.position.y = 1.2;
+            const c1 = new THREE.Mesh(new THREE.ConeGeometry(3.2, 5.2, 6), new THREE.MeshLambertMaterial({ color: 0x1e4d3b }));
+            c1.position.y = 4.2;
+            const c2 = new THREE.Mesh(new THREE.ConeGeometry(2.3, 4.2, 6), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+            c2.position.y = 6.4;
+            pine.add(trunk, c1, c2);
+            pine.position.set(pos.x, 0, pos.z);
+            trackGroup.add(pine);
+          } else if (type === 'neon') {
+            const w = 9 + Math.random() * 7, h = 20 + Math.random() * 38, d = 9 + Math.random() * 7;
+            const bldg = new THREE.Mesh(
+              new THREE.BoxGeometry(w, h, d),
+              new THREE.MeshBasicMaterial({ map: neonBuildingTex })
+            );
+            bldg.position.set(pos.x, h / 2, pos.z);
+            trackGroup.add(bldg);
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 6. DỰNG HÌNH 4 DÒNG XE 3D CAO CẤP + BẢNG TÊN 3D NỔI (SPRITE)
+    // =========================================================================
+    function createNameplateSprite(name, colorHex, rank) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 64;
+      const ctx = c.getContext('2d');
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(4.4, 1.1, 1);
+      sprite.position.set(0, 3.15, 0);
+
+      function redraw(newName, newColor, newRank) {
+        ctx.clearRect(0, 0, 256, 64);
+        ctx.fillStyle = 'rgba(10, 15, 28, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(8, 8, 240, 48, 16);
+        ctx.fill();
+        ctx.strokeStyle = newColor;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Chấm màu xe
+        ctx.fillStyle = newColor;
+        ctx.beginPath();
+        ctx.arc(30, 32, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Thứ hạng
+        ctx.fillStyle = '#ffd000';
+        ctx.font = '900 21px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('#' + newRank, 46, 33);
+
+        // Tên tay đua
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 20px Inter, sans-serif';
+        ctx.fillText((newName || 'Tay Đua').slice(0, 13), 84, 33);
+        tex.needsUpdate = true;
+      }
+
+      redraw(name, colorHex, rank);
+      return { sprite, redraw };
+    }
+
+    function createCarMesh(typeId, colorHex) {
+      const group = new THREE.Group();
+      const chassisGroup = new THREE.Group(); // Dùng để nhún/nghiêng thân xe (pitch & roll)
+      group.add(chassisGroup);
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: colorHex, metalness: 0.65, roughness: 0.22, envMap: currentEnvMap
+      });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x0b1220, metalness: 0.9, roughness: 0.08, envMap: currentEnvMap
+      });
+      const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+      const headMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const brakeMat = new THREE.MeshBasicMaterial({ color: 0x880000 });
+
+      const wheels = [];
+      const brakeLights = [];
+      const flames = [];
+      const headBeams = [];
+
+      function addWheel(x, y, z, radius, width, isFront) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y, z);
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 16), wheelMat);
+        tire.rotation.z = Math.PI / 2;
+        tire.castShadow = true;
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.03, 8), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        pivot.add(tire, rim);
+        group.add(pivot);
+        wheels.push({ pivot, tire, isFront });
+      }
+
+      function addFlame(x, y, z) {
+        const f = new THREE.Mesh(
+          new THREE.ConeGeometry(0.22, 1.4, 8),
+          new THREE.MeshBasicMaterial({ color: 0x00e5ff })
+        );
+        f.rotation.x = -Math.PI / 2;
+        f.position.set(x, y, z);
+        f.visible = false;
+        chassisGroup.add(f);
+        flames.push(f);
+      }
+
+      function addHeadBeam(x, y, z) {
+        const beam = new THREE.Mesh(
+          new THREE.ConeGeometry(1.6, 12, 12, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+        );
+        beam.rotation.x = Math.PI / 2;
+        beam.position.set(x, y, z + 6.2);
+        beam.visible = currentMap.isNight;
+        chassisGroup.add(beam);
+        headBeams.push(beam);
+      }
+
+      // Đèn gầm (Underglow) cho map đêm Neon
+      const underglow = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 5.2),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.35, depthWrite: false })
+      );
+      underglow.rotation.x = -Math.PI / 2;
+      underglow.position.y = 0.08;
+      underglow.visible = currentMap.isNight;
+      group.add(underglow);
+
+      // Vô lăng trong buồng lái (xoay theo góc lái)
+      const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 14), darkMat);
+      steeringWheel.position.set(0, 1.05, 0.95);
+      chassisGroup.add(steeringWheel);
+
+      if (typeId === 'f1') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 4.7), bodyMat);
+        body.position.set(0, 0.48, 0.1); body.castShadow = true;
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 1.55), bodyMat);
+        nose.position.set(0, 0.36, 2.32);
+        const sidepods = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.42, 1.8), bodyMat);
+        sidepods.position.set(0, 0.46, -0.35); sidepods.castShadow = true;
+        const frontWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.1, 0.65), darkMat);
+        frontWing.position.set(0, 0.22, 2.78);
+        const rearWing = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.65), bodyMat);
+        rearWing.position.set(0, 1.18, -2.1);
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.055, 6, 12, Math.PI), darkMat);
+        halo.position.set(0, 0.85, 0.1); halo.rotation.x = Math.PI / 2;
+        const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), new THREE.MeshStandardMaterial({ color: 0xffd000, roughness: 0.2 }));
+        helmet.position.set(0, 0.86, -0.05);
+        chassisGroup.add(body, nose, sidepods, frontWing, rearWing, halo, helmet);
+
+        addWheel(-1.25, 0.4, 1.65, 0.4, 0.46, true);
+        addWheel(1.25, 0.4, 1.65, 0.4, 0.46, true);
+        addWheel(-1.32, 0.46, -1.5, 0.46, 0.56, false);
+        addWheel(1.32, 0.46, -1.5, 0.46, 0.56, false);
+
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.1), brakeMat.clone());
+        bl.position.set(0, 0.48, -2.28);
+        chassisGroup.add(bl); brakeLights.push(bl);
+        addFlame(0, 0.45, -2.9);
+        addHeadBeam(0, 0.45, 2.8);
+      } else if (typeId === 'muscle') {
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.72, 4.75), bodyMat);
+        chassis.position.y = 0.66; chassis.castShadow = true;
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.56, 1.95), glassMat);
+        cabin.position.set(0, 1.24, -0.35);
+        const blower = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.36, 0.95), rimMat);
+        blower.position.set(0, 1.15, 1.15);
+        const intake = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.18, 0.2), new THREE.MeshBasicMaterial({ color: 0xff2a54 }));
+        intake.position.set(0, 1.22, 1.64);
+        const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.12, 0.48), darkMat);
+        spoiler.position.set(0, 1.18, -2.18);
+        chassisGroup.add(chassis, cabin, blower, intake, spoiler);
+
+        [-0.78, 0.78].forEach((x) => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.22, 0.1), headMat);
+          hl.position.set(x, 0.72, 2.38);
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.1), brakeMat.clone());
+          bl.position.set(x, 0.72, -2.38);
+          chassisGroup.add(hl, bl); brakeLights.push(bl);
+          addFlame(x * 0.75, 0.42, -2.9);
+          addHeadBeam(x, 0.7, 2.4);
+        });
+        addWheel(-1.24, 0.42, 1.48, 0.42, 0.42, true);
+        addWheel(1.24, 0.42, 1.48, 0.42, 0.42, true);
+        addWheel(-1.26, 0.46, -1.42, 0.46, 0.48, false);
+        addWheel(1.26, 0.46, -1.42, 0.46, 0.48, false);
+      } else if (typeId === 'offroad') {
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.82, 4.82), bodyMat);
+        chassis.position.y = 1.02; chassis.castShadow = true;
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.78, 1.95), glassMat);
+        cabin.position.set(0, 1.76, 0.35);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.14, 1.98), bodyMat);
+        roof.position.set(0, 2.18, 0.35);
+        const rollbar = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.65, 0.18), darkMat);
+        rollbar.position.set(0, 1.72, -0.85);
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.32, 0.35), darkMat);
+        bumper.position.set(0, 0.82, 2.48);
+        chassisGroup.add(chassis, cabin, roof, rollbar, bumper);
+
+        [-0.78, 0.78].forEach((x) => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.1), headMat);
+          hl.position.set(x, 1.12, 2.42);
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.1), brakeMat.clone());
+          bl.position.set(x, 1.12, -2.42);
+          chassisGroup.add(hl, bl); brakeLights.push(bl);
+          addHeadBeam(x, 1.1, 2.45);
+        });
+        addFlame(-0.6, 0.72, -2.9); addFlame(0.6, 0.72, -2.9);
+        addWheel(-1.32, 0.62, 1.5, 0.62, 0.54, true);
+        addWheel(1.32, 0.62, 1.5, 0.62, 0.54, true);
+        addWheel(-1.32, 0.62, -1.5, 0.62, 0.54, false);
+        addWheel(1.32, 0.62, -1.5, 0.62, 0.54, false);
+      } else {
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.64, 4.48), bodyMat);
+        chassis.position.y = 0.6; chassis.castShadow = true;
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.56, 2.0), glassMat);
+        cabin.position.set(0, 1.16, -0.2);
+        const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.52), bodyMat);
+        spoiler.position.set(0, 1.28, -1.98);
+        // Gương chiếu hậu
+        [-1.18, 1.18].forEach((x) => {
+          const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.18), bodyMat);
+          mirror.position.set(x, 1.0, 0.65);
+          chassisGroup.add(mirror);
+        });
+        chassisGroup.add(chassis, cabin, spoiler);
+
+        [-0.68, 0.68].forEach((x) => {
+          const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.1), headMat);
+          hl.position.set(x, 0.66, 2.25);
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.2, 0.1), brakeMat.clone());
+          bl.position.set(x, 0.66, -2.25);
+          chassisGroup.add(hl, bl); brakeLights.push(bl);
+          addFlame(x * 0.7, 0.44, -2.75);
+          addHeadBeam(x, 0.66, 2.28);
+        });
+        addWheel(-1.12, 0.38, 1.38, 0.38, 0.36, true);
+        addWheel(1.12, 0.38, 1.38, 0.38, 0.36, true);
+        addWheel(-1.12, 0.38, -1.38, 0.38, 0.38, false);
+        addWheel(1.12, 0.38, -1.38, 0.38, 0.38, false);
+      }
+
+      return { group, chassisGroup, bodyMat, wheels, brakeLights, flames, headBeams, underglow, steeringWheel };
+    }
+
+    // =========================================================================
+    // 7. VỆT LỐP (SKIDMARKS) & HỆ THỐNG HẠT KHÓI / BỤI / NITRO
+    // =========================================================================
+    const particles = [];
+    const particleGeo = new THREE.BoxGeometry(0.36, 0.36, 0.36);
+    const skidMarks = [];
+    const skidGeo = new THREE.PlaneGeometry(0.42, 1.15);
+    const skidMat = new THREE.MeshBasicMaterial({ color: 0x0b0f17, transparent: true, opacity: 0.42, depthWrite: false });
+
+    function spawnParticle(pos, colorHex, velY = 1.6, life = 0.42) {
+      if (particles.length >= maxParticles) return;
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.75 });
+      const mesh = new THREE.Mesh(particleGeo, mat);
+      mesh.position.copy(pos);
+      scene.add(mesh);
+      particles.push({ mesh, life, maxLife: life, velY });
+    }
+
+    function spawnSkid(x, z, angle) {
+      if (qualityLevel === 'low') return;
+      const mesh = new THREE.Mesh(skidGeo, skidMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = -angle;
+      mesh.position.set(x, 0.055, z);
+      scene.add(mesh);
+      skidMarks.push(mesh);
+      if (skidMarks.length > 140) {
+        const old = skidMarks.shift();
+        scene.remove(old);
+      }
+    }
+
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          particles.splice(i, 1);
+        } else {
+          p.mesh.position.y += p.velY * dt;
+          const r = p.life / p.maxLife;
+          p.mesh.scale.setScalar(1 + (1 - r) * 1.9);
+          p.mesh.material.opacity = r * 0.7;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. QUẢN LÝ CHẾ ĐỘ CHƠI, TAY ĐUA (P1, P2, AI, ONLINE) & VẬT LÝ
+    // =========================================================================
+    let gameMode = 'single'; // 'single' | 'split' | 'online'
+    let gameState = 'menu';  // 'menu' | 'countdown' | 'racing' | 'paused' | 'finished'
+    let TOTAL_LAPS = 3;
+    let aiDifficulty = 'med'; // 'easy' | 'med' | 'hard'
+    let splitEditIndex = 0;   // 0 = P1, 1 = P2
+
+    const playerPrefs = [
+      {
+        name: localStorage.getItem('apex_p1_name') || 'Tay Đua #1',
+        carIdx: 0,
+        color: '#ff2a54'
+      },
+      {
+        name: localStorage.getItem('apex_p2_name') || 'Tay Đua #2',
+        carIdx: 1,
+        color: '#00e5ff'
+      }
+    ];
+
+    let racers = []; // Danh sách tất cả các xe trong cuộc đua
+
+    function createRacerObj(opts) {
+      const cfg = CAR_CONFIGS[opts.carIdx || 0];
+      const car = createCarMesh(cfg.id, opts.color);
+      const np = createNameplateSprite(opts.name, opts.color, opts.rank || 1);
+      car.group.add(np.sprite);
+      np.sprite.visible = showNameplates;
+      scene.add(car.group);
+      return {
+        id: opts.id,
+        name: opts.name,
+        kind: opts.kind, // 'local1' | 'local2' | 'ai' | 'remote'
+        carIdx: opts.carIdx || 0,
+        color: opts.color,
+        cfg, car, nameplate: np,
+        pos: new THREE.Vector3(),
+        targetPos: new THREE.Vector3(),
+        angle: 0, targetAngle: 0,
+        speed: 0, prevSpeed: 0, steer: 0,
+        nitro: 100, isNitro: false, isDrifting: false,
+        lap: 1, checkpoint: 0, trackT: 0,
+        rank: 1, lastRank: 1,
+        lapStartTime: 0, bestLap: Infinity, finishTime: null,
+        aiLane: opts.aiLane || 0,
+        aiBaseSpeed: opts.aiBaseSpeed || 40
+      };
+    }
+
+    function clearRacers() {
+      racers.forEach((r) => scene.remove(r.car.group));
+      racers = [];
+      skidMarks.forEach((s) => scene.remove(s));
+      skidMarks.length = 0;
+    }
+
+    function getClosestTrackInfo(pos) {
+      let minDistSq = Infinity, bestIdx = 0;
+      for (let i = 0; i < TRACK_SAMPLES; i++) {
+        const dx = pos.x - trackPoints[i].x;
+        const dz = pos.z - trackPoints[i].z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minDistSq) { minDistSq = dSq; bestIdx = i; }
+      }
+      return { t: bestIdx / TRACK_SAMPLES, dist: Math.sqrt(minDistSq), point: trackPoints[bestIdx] };
+    }
+
+    function setupGaragePreview() {
+      clearRacers();
+      const pref = playerPrefs[gameMode === 'split' ? splitEditIndex : 0];
+      const r = createRacerObj({
+        id: 'preview', name: pref.name, kind: 'local1',
+        carIdx: pref.carIdx, color: pref.color, rank: 1
+      });
+      const startPt = trackCurve.getPointAt(0.992);
+      const startTan = trackCurve.getTangentAt(0.992).normalize();
+      r.pos.copy(startPt);
+      r.angle = Math.atan2(startTan.x, startTan.z);
+      r.car.group.position.copy(r.pos);
+      r.car.group.rotation.y = r.angle;
+      racers.push(r);
+      sound.applyProfile(r.cfg.sound);
+    }
+
+    function buildRaceGrid() {
+      clearRacers();
+      const diffMult = aiDifficulty === 'easy' ? 0.86 : (aiDifficulty === 'hard' ? 1.07 : 0.96);
+      const aiPalette = ['#22c55e', '#3b82f6', '#f59e0b', '#a855f7'];
+
+      if (gameMode === 'single') {
+        racers.push(createRacerObj({
+          id: 'p1', name: playerPrefs[0].name, kind: 'local1',
+          carIdx: playerPrefs[0].carIdx, color: playerPrefs[0].color
+        }));
+        for (let i = 0; i < 3; i++) {
+          racers.push(createRacerObj({
+            id: 'ai_' + i, name: AI_NAMES[i], kind: 'ai',
+            carIdx: (playerPrefs[0].carIdx + i + 1) % CAR_CONFIGS.length,
+            color: aiPalette[i], aiLane: [-3.6, 3.6, -1.2][i],
+            aiBaseSpeed: (38.5 + i * 2.4) * diffMult
+          }));
+        }
+      } else if (gameMode === 'split') {
+        racers.push(createRacerObj({
+          id: 'p1', name: playerPrefs[0].name, kind: 'local1',
+          carIdx: playerPrefs[0].carIdx, color: playerPrefs[0].color
+        }));
+        racers.push(createRacerObj({
+          id: 'p2', name: playerPrefs[1].name, kind: 'local2',
+          carIdx: playerPrefs[1].carIdx, color: playerPrefs[1].color
+        }));
+        for (let i = 0; i < 2; i++) {
+          racers.push(createRacerObj({
+            id: 'ai_' + i, name: AI_NAMES[i], kind: 'ai',
+            carIdx: (i + 2) % CAR_CONFIGS.length,
+            color: aiPalette[i], aiLane: [-3.4, 3.4][i],
+            aiBaseSpeed: (39 + i * 2.5) * diffMult
+          }));
+        }
+      } else if (gameMode === 'online') {
+        // Sắp xếp theo danh sách lobbyPlayers
+        const list = online.lobbyPlayers.length > 0 ? online.lobbyPlayers : [{
+          id: 'local', name: playerPrefs[0].name, carIdx: playerPrefs[0].carIdx, color: playerPrefs[0].color, isMe: true
+        }];
+        list.forEach((p) => {
+          racers.push(createRacerObj({
+            id: p.id, name: p.name, kind: p.isMe ? 'local1' : 'remote',
+            carIdx: p.carIdx, color: p.color
+          }));
+        });
+        if (online.fillAI && racers.length < 4) {
+          let aiIdx = 0;
+          while (racers.length < 4) {
+            racers.push(createRacerObj({
+              id: 'ai_' + aiIdx, name: AI_NAMES[aiIdx], kind: 'ai',
+              carIdx: (aiIdx + 1) % CAR_CONFIGS.length,
+              color: aiPalette[aiIdx], aiLane: [-3.2, 3.2, 0][aiIdx],
+              aiBaseSpeed: (39 + aiIdx * 2.2) * diffMult
+            }));
+            aiIdx++;
+          }
+        }
+      }
+
+      // Đặt vị trí xuất phát so le (2 hàng)
+      const lanes = [-3.0, 3.0, -3.0, 3.0];
+      racers.forEach((r, idx) => {
+        const t = (0.992 - Math.floor(idx / 2) * 0.014 - (idx % 2) * 0.004 + 1) % 1;
+        const pt = trackCurve.getPointAt(t);
+        const tan = trackCurve.getTangentAt(t).normalize();
+        const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+        r.pos.copy(pt).addScaledVector(right, lanes[idx % 4]);
+        r.targetPos.copy(r.pos);
+        r.angle = Math.atan2(tan.x, tan.z);
+        r.targetAngle = r.angle;
+        r.trackT = t;
+        r.lap = 1; r.checkpoint = 0;
+        r.speed = 0; r.steer = 0; r.nitro = 100;
+        r.bestLap = Infinity; r.finishTime = null;
+        r.car.group.position.copy(r.pos);
+        r.car.group.rotation.y = r.angle;
+      });
+
+      const p1 = racers.find((r) => r.kind === 'local1');
+      if (p1) sound.applyProfile(p1.cfg.sound);
+    }
+
+    // Điều khiển bàn phím P1 & P2
+    const keysP1 = { up: false, down: false, left: false, right: false, nitro: false };
+    const keysP2 = { up: false, down: false, left: false, right: false, nitro: false };
+
+    function updateLocalRacer(r, ctrl, dt) {
+      if (r.finishTime !== null) {
+        r.speed *= Math.pow(0.25, dt);
+        r.pos.x += Math.sin(r.angle) * r.speed * dt;
+        r.pos.z += Math.cos(r.angle) * r.speed * dt;
+        r.car.group.position.copy(r.pos);
+        return;
+      }
+
+      const ph = r.cfg.physics;
+      const surfaceGrip = currentMap.surfaceGrip * ph.grip;
+
+      if (ctrl.nitro && r.nitro > 2 && r.speed > 5) {
+        r.isNitro = true;
+        r.nitro = Math.max(0, r.nitro - ph.nitroDrain * dt);
+      } else {
+        r.isNitro = false;
+        r.nitro = Math.min(100, r.nitro + ph.nitroRegen * dt);
+      }
+
+      const currentMax = r.isNitro ? ph.nitroMax : ph.maxSpeed;
+      r.prevSpeed = r.speed;
+
+      if (ctrl.up) r.speed += (r.isNitro ? ph.accel * 1.6 : ph.accel) * dt;
+      else if (ctrl.down) r.speed -= (r.speed > 1 ? 48 : 19) * dt;
+      else {
+        r.speed *= Math.pow(0.45, dt);
+        if (Math.abs(r.speed) < 0.2) r.speed = 0;
+      }
+      r.speed = Math.max(-16, Math.min(currentMax, r.speed));
+
+      const steerIn = (ctrl.left ? 1 : 0) - (ctrl.right ? 1 : 0);
+      r.steer += (steerIn * 0.46 - r.steer) * Math.min(1, dt * (6 + surfaceGrip * 6));
+
+      if (Math.abs(r.speed) > 0.5) {
+        const dir = r.speed >= 0 ? 1 : -1;
+        const speedFactor = Math.min(1, Math.abs(r.speed) / 14);
+        r.angle += r.steer * ph.steerRate * (0.7 + surfaceGrip * 0.3) * speedFactor * dir * dt;
+      }
+
+      r.pos.x += Math.sin(r.angle) * r.speed * dt;
+      r.pos.z += Math.cos(r.angle) * r.speed * dt;
+
+      // Hiệu ứng Drift (khói + vệt lốp)
+      r.isDrifting = Math.abs(r.steer) > 0.27 && Math.abs(r.speed) > 22;
+      if (r.isDrifting && Math.random() < 0.5) {
+        const smokeCol = currentMap.id === 'snow' ? 0xffffff : (currentMap.id === 'desert' ? 0xd99b66 : 0xcbd5e1);
+        spawnParticle(new THREE.Vector3(r.pos.x, 0.25, r.pos.z), smokeCol, 1.3, 0.38);
+        const right = new THREE.Vector3(Math.cos(r.angle), 0, -Math.sin(r.angle));
+        spawnSkid(r.pos.x - right.x * 0.9, r.pos.z - right.z * 0.9, r.angle);
+        spawnSkid(r.pos.x + right.x * 0.9, r.pos.z + right.z * 0.9, r.angle);
+      }
+      if (r.isNitro && Math.random() < 0.65) {
+        const back = new THREE.Vector3(Math.sin(r.angle), 0, Math.cos(r.angle));
+        const pPos = r.pos.clone().addScaledVector(back, -2.7);
+        pPos.y = 0.45;
+        spawnParticle(pPos, Math.random() > 0.4 ? 0x00e5ff : 0xff7b00, 0.6, 0.25);
+      }
+
+      // Kiểm tra lề đường & rào chắn
+      const info = getClosestTrackInfo(r.pos);
+      if (info.dist > ROAD_HALF_WIDTH + 0.5) r.speed *= Math.pow(ph.offroadKeep, dt);
+      if (info.dist > BARRIER_OFFSET) {
+        const toTrack = new THREE.Vector3().subVectors(info.point, r.pos).normalize();
+        r.pos.addScaledVector(toTrack, info.dist - BARRIER_OFFSET);
+        r.speed *= 0.65;
+        if (r.kind === 'local1') sound.playCrash();
+      }
+
+      // Checkpoint & Đếm vòng
+      const t = info.t;
+      if (r.checkpoint === 0 && t > 0.2 && t < 0.42) r.checkpoint = 1;
+      else if (r.checkpoint === 1 && t > 0.45 && t < 0.68) r.checkpoint = 2;
+      else if (r.checkpoint === 2 && t > 0.72 && t < 0.94) r.checkpoint = 3;
+      else if (r.checkpoint === 3 && t < 0.14) {
+        const now = performance.now();
+        const lapSec = (now - r.lapStartTime) / 1000;
+        if (lapSec < r.bestLap) r.bestLap = lapSec;
+        r.lapStartTime = now;
+        r.checkpoint = 0;
+        r.lap++;
+        sound.playLapChime();
+        if (r.lap > TOTAL_LAPS) {
+          r.finishTime = (now - raceStartTime) / 1000;
+          checkRaceFinish();
+        } else {
+          showToast(`${r.name}: Vòng ${r.lap}/${TOTAL_LAPS}!`);
+        }
+      }
+      r.trackT = t;
+
+      // Hiệu ứng nhún & nghiêng thân xe (Pitch & Roll)
+      const accelForce = (r.speed - r.prevSpeed) / Math.max(dt, 0.008);
+      const targetPitch = Math.max(-0.08, Math.min(0.08, -accelForce * 0.0018));
+      const targetRoll = -r.steer * Math.min(1, Math.abs(r.speed) / 35) * 0.16;
+      r.car.chassisGroup.rotation.x += (targetPitch - r.car.chassisGroup.rotation.x) * Math.min(1, dt * 10);
+      r.car.chassisGroup.rotation.z += (targetRoll - r.car.chassisGroup.rotation.z) * Math.min(1, dt * 10);
+
+      applyCarVisuals(r, ctrl.down, dt);
+    }
+
+    function updateAIRacer(r, dt) {
+      const len = trackCurve.getLength();
+      const dtT = (r.aiBaseSpeed * dt) / len;
+      const prevT = r.trackT;
+      r.trackT = (r.trackT + dtT) % 1;
+      if (prevT > 0.85 && r.trackT < 0.15) {
+        r.lap++;
+        if (r.lap > TOTAL_LAPS && r.finishTime === null) {
+          r.finishTime = (performance.now() - raceStartTime) / 1000;
+        }
+      }
+      const pt = trackCurve.getPointAt(r.trackT);
+      const tan = trackCurve.getTangentAt(r.trackT).normalize();
+      const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      r.pos.copy(pt).addScaledVector(right, r.aiLane);
+      r.angle = Math.atan2(tan.x, tan.z);
+      r.speed = r.aiBaseSpeed;
+      applyCarVisuals(r, false, dt);
+    }
+
+    function updateRemoteRacer(r, dt) {
+      const lerpF = Math.min(1, dt * 12);
+      r.pos.lerp(r.targetPos, lerpF);
+      let diff = r.targetAngle - r.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      r.angle += diff * lerpF;
+      applyCarVisuals(r, false, dt);
+    }
+
+    function applyCarVisuals(r, isBraking, dt) {
+      r.car.group.position.copy(r.pos);
+      r.car.group.rotation.y = r.angle;
+      r.car.wheels.forEach((w) => {
+        if (w.isFront) w.pivot.rotation.y = r.steer;
+        w.tire.rotation.x += r.speed * dt * 0.9;
+      });
+      if (r.car.steeringWheel) r.car.steeringWheel.rotation.z = r.steer * 2.2;
+      r.car.brakeLights.forEach((bl) => { bl.material.color.setHex(isBraking ? 0xff1111 : 0x660000); });
+      r.car.flames.forEach((f) => {
+        f.visible = r.isNitro;
+        if (r.isNitro) f.scale.y = 0.8 + Math.random() * 0.8;
+      });
+    }
+
+    function resolveCarCollisions() {
+      for (let i = 0; i < racers.length; i++) {
+        for (let j = i + 1; j < racers.length; j++) {
+          const a = racers[i], b = racers[j];
+          const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.01 && dist < 2.65) {
+            const push = (2.65 - dist) * 0.5;
+            const nx = dx / dist, nz = dz / dist;
+            if (a.kind === 'local1' || a.kind === 'local2') { a.pos.x += nx * push; a.pos.z += nz * push; a.speed *= 0.94; }
+            if (b.kind === 'local1' || b.kind === 'local2') { b.pos.x -= nx * push; b.pos.z -= nz * push; b.speed *= 0.94; }
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 9. HỆ THỐNG 5 GÓC NHÌN CAMERA (HỖ TRỢ CHIA ĐÔI MÀN HÌNH)
+    // =========================================================================
+    const CAMERA_MODES = ['Thứ 3', 'Buồng lái', 'Từ trên', 'Cạnh xe', 'Trực thăng'];
+    const camState = [
+      { mode: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() },
+      { mode: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() }
+    ];
+
+    function setCameraMode(playerIdx, modeIdx) {
+      camState[playerIdx].mode = (modeIdx + CAMERA_MODES.length) % CAMERA_MODES.length;
+      if (playerIdx === 0) {
+        document.querySelectorAll('.cam-btn').forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.cam) === camState[0].mode);
+        });
+      }
+      showToast(`P${playerIdx + 1} Góc nhìn: ${CAMERA_MODES[camState[playerIdx].mode]}`);
+    }
+
+    function updateSingleCamera(cam, state, racer, dt) {
+      if (!racer) return;
+      const forward = new THREE.Vector3(Math.sin(racer.angle), 0, Math.cos(racer.angle));
+      const right = new THREE.Vector3(Math.cos(racer.angle), 0, -Math.sin(racer.angle));
+      const tPos = new THREE.Vector3(), tLook = new THREE.Vector3();
+      let fov = 62, smooth = Math.min(1, dt * 8);
+
+      // Tự động ẩn bảng tên 3D của chính mình khi ở góc nhìn Buồng lái
+      racer.nameplate.sprite.visible = showNameplates && state.mode !== 1;
+
+      if (state.mode === 0) {
+        const dist = racer.isNitro ? 10.8 : 9.2;
+        tPos.copy(racer.pos).addScaledVector(forward, -dist).add(new THREE.Vector3(0, 4.2, 0));
+        tLook.copy(racer.pos).addScaledVector(forward, 8).add(new THREE.Vector3(0, 1.2, 0));
+        fov = racer.isNitro ? 76 : 62;
+      } else if (state.mode === 1) {
+        tPos.copy(racer.pos).addScaledVector(forward, 0.45).add(new THREE.Vector3(0, racer.cfg.cockpitY, 0));
+        tLook.copy(racer.pos).addScaledVector(forward, 26).add(new THREE.Vector3(0, racer.cfg.cockpitY - 0.25, 0));
+        fov = racer.isNitro ? 82 : 70;
+        smooth = 1;
+      } else if (state.mode === 2) {
+        tPos.copy(racer.pos).add(new THREE.Vector3(0, 52, -6));
+        tLook.copy(racer.pos).addScaledVector(forward, 6);
+        fov = 55; smooth = Math.min(1, dt * 6);
+      } else if (state.mode === 3) {
+        tPos.copy(racer.pos).addScaledVector(right, 3.6).addScaledVector(forward, -2.4).add(new THREE.Vector3(0, 1.35, 0));
+        tLook.copy(racer.pos).addScaledVector(forward, 11).add(new THREE.Vector3(0, 0.85, 0));
+        fov = 68; smooth = Math.min(1, dt * 11);
+      } else {
+        tPos.copy(racer.pos).add(new THREE.Vector3(28, 26, 28));
+        tLook.copy(racer.pos).addScaledVector(forward, 4);
+        fov = 54; smooth = Math.min(1, dt * 4.5);
+      }
+
+      if (smooth >= 1) { state.pos.copy(tPos); state.look.copy(tLook); }
+      else { state.pos.lerp(tPos, smooth); state.look.lerp(tLook, smooth); }
+
+      cam.position.copy(state.pos);
+      cam.lookAt(state.look);
+      cam.fov += (fov - cam.fov) * Math.min(1, dt * 6);
+      cam.updateProjectionMatrix();
+    }
+
+    // =========================================================================
+    // 10. KẾT NỐI ĐUA ONLINE P2P (PEERJS 1.5.4 + FALLBACK AN TOÀN)
+    // =========================================================================
+    const online = {
+      peer: null,
+      isHost: false,
+      roomCode: '',
+      conns: [],
+      hostConn: null,
+      myId: 'local',
+      isReady: false,
+      fillAI: true,
+      lobbyPlayers: [],
+      lastSyncAt: 0
+    };
+
+    function setOnlineStatus(msg) {
+      document.getElementById('online-status-msg').textContent = msg;
+    }
+
+    function renderLobbyList() {
+      const wrap = document.getElementById('lobby-player-list');
+      wrap.innerHTML = '';
+      online.lobbyPlayers.forEach((p) => {
+        const div = document.createElement('div');
+        div.className = 'lobby-player';
+        const carName = CAR_CONFIGS[p.carIdx]?.name || 'GT Sport';
+        div.innerHTML = `
+          <span><span class="status-dot" style="background:${p.color};"></span>${p.name} ${p.isHost ? '👑' : ''}</span>
+          <span style="color:var(--text-muted); font-size:10px;">${carName} • ${p.ready ? '✅ Sẵn sàng' : '⏳ Chờ'}</span>
+        `;
+        wrap.appendChild(div);
+      });
+    }
+
+    function broadcastLobby() {
+      if (!online.isHost) return;
+      const payload = {
+        type: 'lobby',
+        players: online.lobbyPlayers.map((p) => ({ ...p, isMe: false })),
+        mapIdx: currentMapIndex,
+        laps: TOTAL_LAPS,
+        fillAI: online.fillAI
+      };
+      online.conns.forEach((c) => { if (c.open) c.send(payload); });
+      renderLobbyList();
+    }
+
+    function createOnlineRoom() {
+      if (typeof Peer === 'undefined') {
+        setOnlineStatus('⚠️ Không tải được PeerJS (mạng chặn CDN). Hãy thử chế độ Đua Đơn hoặc 2 Người!');
+        return;
+      }
+      if (online.peer) online.peer.destroy();
+      const code = 'APEX-' + Math.floor(1000 + Math.random() * 9000);
+      online.roomCode = code;
+      online.isHost = true;
+      online.conns = [];
+      setOnlineStatus('Đang khởi tạo phòng ' + code + '...');
+
+      try {
+        online.peer = new Peer(code);
+        online.peer.on('open', (id) => {
+          online.myId = id;
+          online.lobbyPlayers = [{
+            id, name: playerPrefs[0].name, carIdx: playerPrefs[0].carIdx,
+            color: playerPrefs[0].color, isHost: true, ready: true, isMe: true
+          }];
+          document.getElementById('room-code-wrap').style.display = 'flex';
+          document.getElementById('room-code-text').textContent = code;
+          document.getElementById('online-role-badge').textContent = 'Chủ phòng';
+          setOnlineStatus('✅ Phòng đã mở! Gửi mã cho bạn bè để vào đua.');
+          renderLobbyList();
+        });
+
+        online.peer.on('connection', (conn) => {
+          online.conns.push(conn);
+          conn.on('data', (data) => handleOnlineData(conn, data));
+          conn.on('close', () => {
+            online.conns = online.conns.filter((c) => c !== conn);
+            online.lobbyPlayers = online.lobbyPlayers.filter((p) => p.id !== conn.peer);
+            broadcastLobby();
+          });
+        });
+
+        online.peer.on('error', (err) => {
+          setOnlineStatus('⚠️ Lỗi kết nối P2P: ' + err.type + '. Kiểm tra mạng hoặc thử tạo lại.');
+        });
+      } catch (e) {
+        setOnlineStatus('⚠️ Không thể khởi tạo WebRTC trên trình duyệt này.');
+      }
+    }
+
+    function joinOnlineRoom() {
+      if (typeof Peer === 'undefined') {
+        setOnlineStatus('⚠️ Không tải được PeerJS. Hãy kiểm tra kết nối internet.');
+        return;
+      }
+      const code = document.getElementById('input-room-code').value.trim().toUpperCase();
+      if (!code) { setOnlineStatus('Vui lòng nhập mã phòng (VD: APEX-1234)'); return; }
+      if (online.peer) online.peer.destroy();
+      online.isHost = false;
+      online.isReady = false;
+      setOnlineStatus('Đang kết nối tới ' + code + '...');
+
+      try {
+        online.peer = new Peer();
+        online.peer.on('open', (id) => {
+          online.myId = id;
+          const conn = online.peer.connect(code, { reliable: true });
+          online.hostConn = conn;
+          conn.on('open', () => {
+            document.getElementById('online-role-badge').textContent = 'Khách';
+            document.getElementById('btn-ready-toggle').style.display = 'block';
+            setOnlineStatus('✅ Đã vào phòng ' + code + '! Chọn xe và bấm Sẵn sàng.');
+            sendJoinProfile();
+          });
+          conn.on('data', (data) => handleOnlineData(conn, data));
+          conn.on('close', () => setOnlineStatus('❌ Đã mất kết nối với chủ phòng.'));
+        });
+        online.peer.on('error', (err) => {
+          setOnlineStatus('⚠️ Không tìm thấy phòng ' + code + ' (' + err.type + ').');
+        });
+      } catch (e) {
+        setOnlineStatus('⚠️ Lỗi khởi tạo kết nối.');
+      }
+    }
+
+    function sendJoinProfile() {
+      if (online.hostConn && online.hostConn.open) {
+        online.hostConn.send({
+          type: 'join',
+          id: online.myId,
+          name: playerPrefs[0].name,
+          carIdx: playerPrefs[0].carIdx,
+          color: playerPrefs[0].color,
+          ready: online.isReady
+        });
+      } else if (online.isHost && online.lobbyPlayers.length > 0) {
+        online.lobbyPlayers[0].name = playerPrefs[0].name;
+        online.lobbyPlayers[0].carIdx = playerPrefs[0].carIdx;
+        online.lobbyPlayers[0].color = playerPrefs[0].color;
+        broadcastLobby();
+      }
+    }
+
+    function handleOnlineData(conn, data) {
+      if (data.type === 'join' && online.isHost) {
+        const idx = online.lobbyPlayers.findIndex((p) => p.id === data.id);
+        const entry = { id: data.id, name: data.name, carIdx: data.carIdx, color: data.color, isHost: false, ready: data.ready, isMe: false };
+        if (idx >= 0) online.lobbyPlayers[idx] = entry;
+        else if (online.lobbyPlayers.length < 4) online.lobbyPlayers.push(entry);
+        broadcastLobby();
+      } else if (data.type === 'lobby' && !online.isHost) {
+        online.lobbyPlayers = data.players.map((p) => ({ ...p, isMe: p.id === online.myId }));
+        online.fillAI = data.fillAI;
+        if (currentMapIndex !== data.mapIdx) { buildMap(data.mapIdx); setupGaragePreview(); }
+        TOTAL_LAPS = data.laps;
+        renderLobbyList();
+        renderGarageUI();
+      } else if (data.type === 'start' && !online.isHost) {
+        TOTAL_LAPS = data.laps;
+        if (currentMapIndex !== data.mapIdx) buildMap(data.mapIdx);
+        startCountdown(false);
+      } else if (data.type === 'state') {
+        const r = racers.find((x) => x.id === data.id);
+        if (r && r.kind === 'remote') {
+          r.targetPos.set(data.x, 0, data.z);
+          r.targetAngle = data.a;
+          r.speed = data.s;
+          r.steer = data.st;
+          r.isNitro = data.n;
+          r.lap = data.lap;
+          r.trackT = data.t;
+          if (data.fin !== null && r.finishTime === null) r.finishTime = data.fin;
+        }
+        // Chủ phòng chuyển tiếp gói tin cho các khách khác
+        if (online.isHost) {
+          online.conns.forEach((c) => { if (c !== conn && c.open) c.send(data); });
+        }
+      }
+    }
+
+    function syncOnlineState(now) {
+      if (gameMode !== 'online' || now - online.lastSyncAt < 50) return;
+      online.lastSyncAt = now;
+      const me = racers.find((r) => r.kind === 'local1');
+      if (!me) return;
+      const packet = {
+        type: 'state', id: online.myId,
+        x: me.pos.x, z: me.pos.z, a: me.angle,
+        s: me.speed, st: me.steer, n: me.isNitro,
+        lap: me.lap, t: me.trackT, fin: me.finishTime
+      };
+      if (online.isHost) {
+        online.conns.forEach((c) => { if (c.open) c.send(packet); });
+      } else if (online.hostConn && online.hostConn.open) {
+        online.hostConn.send(packet);
+      }
+    }
+
+    // =========================================================================
+    // 11. MINIMAP, BẢNG XẾP HẠNG TRỰC TIẾP & HUD
+    // =========================================================================
+    const minimapCanvas = document.getElementById('minimap');
+    const mCtx = minimapCanvas.getContext('2d');
+
+    function drawTrackPreview(canvas, pointsArr, strokeColor, lineWidth = 3.5) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      pointsArr.forEach(([x, z]) => {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+      });
+      const pad = 7;
+      const scale = Math.min((w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxZ - minZ));
+      const ox = (w - (maxX - minX) * scale) / 2 - minX * scale;
+      const oy = (h - (maxZ - minZ) * scale) / 2 - minZ * scale;
+      ctx.beginPath();
+      pointsArr.forEach(([x, z], i) => {
+        const px = x * scale + ox, py = z * scale + oy;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.strokeStyle = strokeColor; ctx.lineWidth = lineWidth; ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    function drawMinimap() {
+      const w = minimapCanvas.width, h = minimapCanvas.height;
+      mCtx.clearRect(0, 0, w, h);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      trackPoints.forEach((p) => {
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.z < minZ) minZ = p.z; if (p.z > maxZ) maxZ = p.z;
+      });
+      const pad = 12;
+      const scale = Math.min((w - pad * 2) / (maxX - minX), (h - pad * 2) / (maxZ - minZ));
+      const ox = (w - (maxX - minX) * scale) / 2 - minX * scale;
+      const oy = (h - (maxZ - minZ) * scale) / 2 - minZ * scale;
+
+      mCtx.beginPath();
+      trackPoints.forEach((p, idx) => {
+        const x = p.x * scale + ox, y = p.z * scale + oy;
+        if (idx === 0) mCtx.moveTo(x, y); else mCtx.lineTo(x, y);
+      });
+      mCtx.closePath();
+      mCtx.strokeStyle = currentMap.isNight ? 'rgba(0,229,255,0.65)' : 'rgba(255,255,255,0.45)';
+      mCtx.lineWidth = 6;
+      mCtx.stroke();
+
+      racers.forEach((r) => {
+        mCtx.beginPath();
+        const isLocal = r.kind === 'local1' || r.kind === 'local2';
+        mCtx.arc(r.pos.x * scale + ox, r.pos.z * scale + oy, isLocal ? 5 : 3.5, 0, Math.PI * 2);
+        mCtx.fillStyle = r.color;
+        mCtx.fill();
+        if (isLocal) { mCtx.strokeStyle = '#fff'; mCtx.lineWidth = 1.6; mCtx.stroke(); }
+      });
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '--:--.-';
+      const m = Math.floor(sec / 60), s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+    }
+
+    function updateRankingsAndHUD() {
+      // Sắp xếp thứ hạng
+      const sorted = [...racers].sort((a, b) => {
+        if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
+        if (a.finishTime !== null) return -1;
+        if (b.finishTime !== null) return 1;
+        return (b.lap + b.trackT) - (a.lap + a.trackT);
+      });
+
+      const lbEl = document.getElementById('hud-leaderboard');
+      let lbHTML = '';
+      sorted.forEach((r, idx) => {
+        r.rank = idx + 1;
+        if (r.rank !== r.lastRank) {
+          r.lastRank = r.rank;
+          r.nameplate.redraw(r.name, r.color, r.rank);
+        }
+        const isMe = r.kind === 'local1' || r.kind === 'local2';
+        lbHTML += `<div class="lb-row ${isMe ? 'me' : ''}">
+          <span class="lb-rank">#${r.rank}</span>
+          <span class="status-dot" style="background:${r.color}; margin-right:4px;"></span>
+          <span class="lb-name">${r.name}</span>
+          <span class="lb-lap">V${Math.min(r.lap, TOTAL_LAPS)}/${TOTAL_LAPS}</span>
+        </div>`;
+      });
+      lbEl.innerHTML = lbHTML;
+
+      const p1 = racers.find((r) => r.kind === 'local1');
+      if (p1) {
+        const kmh = Math.round(Math.abs(p1.speed) * 4.2);
+        document.getElementById('hud-speed').textContent = kmh;
+        document.getElementById('hud-gear').textContent = p1.speed < -0.5 ? 'R' : (kmh > 0 ? Math.min(6, Math.max(1, Math.ceil(kmh / 38))) : 'N');
+        const nPct = Math.round(p1.nitro);
+        document.getElementById('hud-nitro-pct').textContent = nPct + '%';
+        document.getElementById('hud-nitro-bar').style.width = nPct + '%';
+        document.getElementById('hud-pos').textContent = `${p1.rank}/${racers.length}`;
+        document.getElementById('hud-lap').textContent = `${Math.min(p1.lap, TOTAL_LAPS)}/${TOTAL_LAPS}`;
+        if (gameState === 'racing') {
+          document.getElementById('hud-time').textContent = formatTime((performance.now() - p1.lapStartTime) / 1000);
+        }
+        document.getElementById('hud-best').textContent = formatTime(p1.bestLap);
+
+        if (gameMode === 'split') {
+          document.getElementById('hud-p1-split-tag').textContent =
+            `P1: ${p1.name} • Hạng ${p1.rank}/${racers.length} • Vòng ${Math.min(p1.lap, TOTAL_LAPS)}/${TOTAL_LAPS} • [C] Cam`;
+        }
+      }
+
+      const p2 = racers.find((r) => r.kind === 'local2');
+      if (p2 && gameMode === 'split') {
+        const kmh2 = Math.round(Math.abs(p2.speed) * 4.2);
+        document.getElementById('hud-p2-speed').textContent = kmh2;
+        document.getElementById('hud-p2-gear').textContent = p2.speed < -0.5 ? 'R' : (kmh2 > 0 ? Math.min(6, Math.max(1, Math.ceil(kmh2 / 38))) : 'N');
+        const nPct2 = Math.round(p2.nitro);
+        document.getElementById('hud-p2-nitro-pct').textContent = nPct2 + '%';
+        document.getElementById('hud-p2-nitro-bar').style.width = nPct2 + '%';
+        document.getElementById('hud-p2-split-tag').textContent =
+          `P2: ${p2.name} • Hạng ${p2.rank}/${racers.length} • Vòng ${Math.min(p2.lap, TOTAL_LAPS)}/${TOTAL_LAPS} • [V] Cam`;
+      }
+
+      drawMinimap();
+    }
+
+    // =========================================================================
+    // 12. LUỒNG GAME: ĐẾM NGƯỢC, TẠM DỪNG, KẾT THÚC & GARAGE UI
+    // =========================================================================
+    let raceStartTime = 0, pauseStartedAt = 0;
+
+    function startCountdown(broadcast = true) {
+      sound.init();
+      if (gameMode === 'online' && online.isHost && broadcast) {
+        online.conns.forEach((c) => {
+          if (c.open) c.send({ type: 'start', mapIdx: currentMapIndex, laps: TOTAL_LAPS });
+        });
+      }
+
+      document.getElementById('garage-overlay').style.display = 'none';
+      document.getElementById('finish-modal').style.display = 'none';
+      document.getElementById('pause-modal').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+
+      const isSplit = gameMode === 'split';
+      document.getElementById('split-divider').style.display = isSplit ? 'block' : 'none';
+      document.getElementById('hud-p2-panel').style.display = isSplit ? 'flex' : 'none';
+      document.getElementById('hud-p1-split-tag').style.display = isSplit ? 'block' : 'none';
+      document.getElementById('hud-p2-split-tag').style.display = isSplit ? 'block' : 'none';
+      document.getElementById('hud-main-stats').style.display = isSplit ? 'none' : 'flex';
+      document.getElementById('hud-leaderboard').style.display = isSplit ? 'none' : 'flex';
+      document.getElementById('hud-cam-bar').style.display = isSplit ? 'none' : 'flex';
+      document.getElementById('hud-controls-legend').style.display = isSplit ? 'none' : 'block';
+      document.getElementById('p1-nitro-label').textContent = isSplit ? 'P1 NITRO (L-Shift)' : 'NITRO BOOST';
+
+      buildRaceGrid();
+      gameState = 'countdown';
+
+      const overlay = document.getElementById('countdown-overlay');
+      const textEl = document.getElementById('countdown-text');
+      overlay.style.display = 'flex';
+      gantryLights.forEach((l) => l.material.color.setHex(0x334155));
+
+      let count = 3;
+      const step = () => {
+        if (gameState !== 'countdown') return;
+        if (count > 0) {
+          textEl.textContent = count;
+          textEl.style.color = '#ffffff';
+          if (gantryLights[3 - count]) gantryLights[3 - count].material.color.setHex(0xff2a54);
+          sound.playBeep(440, 0.15, 0.14);
+          count--;
+          setTimeout(step, 820);
+        } else {
+          textEl.textContent = 'GO!';
+          textEl.style.color = '#00e5ff';
+          gantryLights.forEach((l) => l.material.color.setHex(0x22c55e));
+          sound.playBeep(880, 0.35, 0.18);
+          gameState = 'racing';
+          const now = performance.now();
+          raceStartTime = now;
+          racers.forEach((r) => { r.lapStartTime = now; });
+          setTimeout(() => { overlay.style.display = 'none'; }, 600);
+        }
+      };
+      step();
+    }
+
+    function checkRaceFinish() {
+      const locals = racers.filter((r) => r.kind === 'local1' || r.kind === 'local2');
+      if (locals.every((r) => r.finishTime !== null)) {
+        gameState = 'finished';
+        const sorted = [...racers].sort((a, b) => a.rank - b.rank);
+        const p1 = racers.find((r) => r.kind === 'local1');
+        document.getElementById('finish-title').textContent = p1 && p1.rank === 1 ? '🏆 VÔ ĐỊCH!' : '🏁 HOÀN THÀNH!';
+        document.getElementById('finish-sub').textContent = `Bản đồ: ${currentMap.name} • ${TOTAL_LAPS} vòng đua`;
+        const tbody = document.getElementById('finish-tbody');
+        tbody.innerHTML = sorted.map((r) => `
+          <tr class="${(r.kind === 'local1' || r.kind === 'local2') ? 'me-row' : ''}">
+            <td style="color:var(--accent-yellow);">#${r.rank}</td>
+            <td><span class="status-dot" style="background:${r.color};"></span>${r.name}</td>
+            <td>${r.cfg.name}</td>
+            <td>${r.finishTime !== null ? formatTime(r.finishTime) : 'Đang đua'}</td>
+            <td>${formatTime(r.bestLap)}</td>
+          </tr>
+        `).join('');
+        document.getElementById('finish-modal').style.display = 'flex';
+      }
+    }
+
+    function togglePause() {
+      if (gameState === 'racing') {
+        gameState = 'paused';
+        pauseStartedAt = performance.now();
+        document.getElementById('pause-modal').style.display = 'flex';
+      } else if (gameState === 'paused') {
+        const dur = performance.now() - pauseStartedAt;
+        raceStartTime += dur;
+        racers.forEach((r) => { r.lapStartTime += dur; });
+        gameState = 'racing';
+        document.getElementById('pause-modal').style.display = 'none';
+      }
+    }
+
+    function backToGarage() {
+      gameState = 'menu';
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('split-divider').style.display = 'none';
+      document.getElementById('hud-p2-panel').style.display = 'none';
+      document.getElementById('hud-p1-split-tag').style.display = 'none';
+      document.getElementById('hud-p2-split-tag').style.display = 'none';
+      document.getElementById('pause-modal').style.display = 'none';
+      document.getElementById('finish-modal').style.display = 'none';
+      document.getElementById('countdown-overlay').style.display = 'none';
+      document.getElementById('garage-overlay').style.display = 'flex';
+      setupGaragePreview();
+    }
+
+    let toastTimer = null;
+    function showToast(text) {
+      const el = document.getElementById('toast-msg');
+      el.textContent = text;
+      el.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+    }
+
+    function renderGarageUI() {
+      const pIdx = gameMode === 'split' ? splitEditIndex : 0;
+      const pref = playerPrefs[pIdx];
+
+      document.getElementById('split-edit-tabs').style.display = gameMode === 'split' ? 'flex' : 'none';
+      document.getElementById('online-panel').style.display = gameMode === 'online' ? 'flex' : 'none';
+      document.getElementById('ai-diff-section').style.display = gameMode === 'online' ? 'none' : 'block';
+      document.getElementById('name-section-label').textContent = gameMode === 'split' ? `Tên Người chơi ${pIdx + 1}` : 'Tên Tay Đua';
+      document.getElementById('input-player-name').value = pref.name;
+
+      // Danh sách xe
+      const carList = document.getElementById('car-list');
+      carList.innerHTML = '';
+      CAR_CONFIGS.forEach((c, idx) => {
+        const el = document.createElement('div');
+        el.className = 'select-card' + (idx === pref.carIdx ? ' active' : '');
+        el.innerHTML = `<div class="card-name">${c.name}</div><div class="card-sub">${c.tag}</div>`;
+        el.addEventListener('click', () => {
+          pref.carIdx = idx;
+          setupGaragePreview();
+          renderGarageUI();
+          if (gameMode === 'online') sendJoinProfile();
+        });
+        carList.appendChild(el);
+      });
+
+      const c = CAR_CONFIGS[pref.carIdx];
+      document.getElementById('st-speed').style.width = c.stats.speed + '%';
+      document.getElementById('st-speed-val').textContent = c.stats.speed;
+      document.getElementById('st-accel').style.width = c.stats.accel + '%';
+      document.getElementById('st-accel-val').textContent = c.stats.accel;
+      document.getElementById('st-grip').style.width = c.stats.grip + '%';
+      document.getElementById('st-grip-val').textContent = c.stats.grip;
+      document.getElementById('st-nitro').style.width = c.stats.nitro + '%';
+      document.getElementById('st-nitro-val').textContent = c.stats.nitro;
+      document.getElementById('car-perk-text').textContent = '★ ' + c.perk;
+
+      document.querySelectorAll('.color-dot').forEach((d) => {
+        d.classList.toggle('selected', d.dataset.color === pref.color);
+      });
+
+      // Danh sách bản đồ
+      const mapList = document.getElementById('map-list');
+      mapList.innerHTML = '';
+      MAP_CONFIGS.forEach((m, idx) => {
+        const el = document.createElement('div');
+        el.className = 'map-card' + (idx === currentMapIndex ? ' active' : '');
+        el.innerHTML = `
+          <canvas class="map-thumb" width="56" height="42"></canvas>
+          <div class="map-info">
+            <div class="map-top-row">
+              <span class="card-name">${m.name}</span>
+              <span class="diff-badge ${m.diffClass}">${m.diff}</span>
+            </div>
+            <div class="card-sub">${m.desc}</div>
+          </div>
+        `;
+        drawTrackPreview(el.querySelector('canvas'), m.points, m.isNight ? '#00e5ff' : '#f8fafc', 3);
+        el.addEventListener('click', () => {
+          if (gameMode === 'online' && !online.isHost && online.hostConn) {
+            showToast('Chỉ Chủ phòng mới được đổi bản đồ!');
+            return;
+          }
+          if (currentMapIndex !== idx) {
+            buildMap(idx);
+            setupGaragePreview();
+            renderGarageUI();
+            if (gameMode === 'online' && online.isHost) broadcastLobby();
+          }
+        });
+        mapList.appendChild(el);
+      });
+
+      document.querySelectorAll('#lap-selector .pill-btn').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.laps) === TOTAL_LAPS);
+      });
+    }
+
+    // =========================================================================
+    // 13. SỰ KIỆN BÀN PHÍM, CẢM ỨNG & CÁC NÚT GIAO DIỆN
+    // =========================================================================
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+
+      // P1: WASD + Shift trái / Space (ở chế độ đơn thì cả phím mũi tên cũng lái P1)
+      if (e.code === 'KeyW' || (gameMode !== 'split' && e.code === 'ArrowUp')) keysP1.up = true;
+      if (e.code === 'KeyS' || (gameMode !== 'split' && e.code === 'ArrowDown')) keysP1.down = true;
+      if (e.code === 'KeyA' || (gameMode !== 'split' && e.code === 'ArrowLeft')) keysP1.left = true;
+      if (e.code === 'KeyD' || (gameMode !== 'split' && e.code === 'ArrowRight')) keysP1.right = true;
+      if (e.code === 'ShiftLeft' || e.code === 'Space') keysP1.nitro = true;
+
+      // P2 (Chế độ chia đôi màn hình): Mũi tên + Shift phải / Enter
+      if (gameMode === 'split') {
+        if (e.code === 'ArrowUp') keysP2.up = true;
+        if (e.code === 'ArrowDown') keysP2.down = true;
+        if (e.code === 'ArrowLeft') keysP2.left = true;
+        if (e.code === 'ArrowRight') keysP2.right = true;
+        if (e.code === 'ShiftRight' || e.code === 'Enter') keysP2.nitro = true;
+        if ((e.code === 'KeyV' || e.code === 'Slash') && gameState === 'racing') setCameraMode(1, camState[1].mode + 1);
+      }
+
+      if (e.code === 'KeyC' && gameState === 'racing') setCameraMode(0, camState[0].mode + 1);
+      if (e.code === 'KeyR' && gameState === 'racing') {
+        const p1 = racers.find((r) => r.kind === 'local1');
+        if (p1) {
+          const info = getClosestTrackInfo(p1.pos);
+          const tan = trackCurve.getTangentAt(info.t).normalize();
+          p1.pos.copy(info.point); p1.angle = Math.atan2(tan.x, tan.z); p1.speed = 0;
+          showToast('Đã đặt lại xe về giữa đường!');
+        }
+      }
+      if ((e.code === 'KeyP' || e.code === 'Escape') && (gameState === 'racing' || gameState === 'paused')) togglePause();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyW' || (gameMode !== 'split' && e.code === 'ArrowUp')) keysP1.up = false;
+      if (e.code === 'KeyS' || (gameMode !== 'split' && e.code === 'ArrowDown')) keysP1.down = false;
+      if (e.code === 'KeyA' || (gameMode !== 'split' && e.code === 'ArrowLeft')) keysP1.left = false;
+      if (e.code === 'KeyD' || (gameMode !== 'split' && e.code === 'ArrowRight')) keysP1.right = false;
+      if (e.code === 'ShiftLeft' || e.code === 'Space') keysP1.nitro = false;
+      if (e.code === 'ArrowUp') keysP2.up = false;
+      if (e.code === 'ArrowDown') keysP2.down = false;
+      if (e.code === 'ArrowLeft') keysP2.left = false;
+      if (e.code === 'ArrowRight') keysP2.right = false;
+      if (e.code === 'ShiftRight' || e.code === 'Enter') keysP2.nitro = false;
+    });
+
+    function bindTouchBtn(id, keyName) {
+      const el = document.getElementById(id);
+      const onDown = (e) => { e.preventDefault(); keysP1[keyName] = true; el.classList.add('pressed'); };
+      const onUp = (e) => { e.preventDefault(); keysP1[keyName] = false; el.classList.remove('pressed'); };
+      el.addEventListener('touchstart', onDown, { passive: false });
+      el.addEventListener('touchend', onUp, { passive: false });
+      el.addEventListener('touchcancel', onUp, { passive: false });
+      el.addEventListener('mousedown', onDown);
+      el.addEventListener('mouseup', onUp);
+      el.addEventListener('mouseleave', onUp);
+    }
+    bindTouchBtn('t-left', 'left'); bindTouchBtn('t-right', 'right');
+    bindTouchBtn('t-gas', 'up'); bindTouchBtn('t-brake', 'down'); bindTouchBtn('t-nitro', 'nitro');
+
+    let touchEnabled = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    function syncTouchUI() {
+      document.getElementById('touch-controls').classList.toggle('visible', touchEnabled && gameState === 'racing' && gameMode !== 'split');
+      document.getElementById('btn-touch-toggle').classList.toggle('active', touchEnabled);
+    }
+
+    // Gắn sự kiện UI Garage & HUD
+    document.querySelectorAll('#mode-tabs .mode-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#mode-tabs .mode-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        gameMode = btn.dataset.mode;
+        setupGaragePreview();
+        renderGarageUI();
+      });
+    });
+
+    document.querySelectorAll('#split-edit-tabs .sub-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#split-edit-tabs .sub-tab').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        splitEditIndex = Number(btn.dataset.player);
+        setupGaragePreview();
+        renderGarageUI();
+      });
+    });
+
+    document.getElementById('input-player-name').addEventListener('input', (e) => {
+      const idx = gameMode === 'split' ? splitEditIndex : 0;
+      const val = e.target.value.trim() || `Tay Đua #${idx + 1}`;
+      playerPrefs[idx].name = val;
+      localStorage.setItem(idx === 0 ? 'apex_p1_name' : 'apex_p2_name', val);
+      if (racers[0]) racers[0].nameplate.redraw(val, playerPrefs[idx].color, 1);
+      if (gameMode === 'online') sendJoinProfile();
+    });
+
+    document.querySelectorAll('.color-dot').forEach((dot) => {
+      dot.addEventListener('click', () => {
+        const idx = gameMode === 'split' ? splitEditIndex : 0;
+        playerPrefs[idx].color = dot.dataset.color;
+        if (racers[0]) {
+          racers[0].car.bodyMat.color.set(dot.dataset.color);
+          racers[0].car.underglow.material.color.set(dot.dataset.color);
+          racers[0].nameplate.redraw(playerPrefs[idx].name, dot.dataset.color, 1);
+        }
+        renderGarageUI();
+        if (gameMode === 'online') sendJoinProfile();
+      });
+    });
+
+    document.querySelectorAll('#ai-diff-selector .pill-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#ai-diff-selector .pill-btn').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        aiDifficulty = b.dataset.diff;
+      });
+    });
+
+    document.querySelectorAll('#lap-selector .pill-btn').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (gameMode === 'online' && !online.isHost && online.hostConn) return;
+        TOTAL_LAPS = Number(b.dataset.laps);
+        renderGarageUI();
+        if (gameMode === 'online' && online.isHost) broadcastLobby();
+      });
+    });
+
+    // Online UI events
+    document.querySelectorAll('#online-sub-tabs .sub-tab').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('#online-sub-tabs .sub-tab').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        const isHostTab = b.dataset.tab === 'host';
+        document.getElementById('online-host-box').style.display = isHostTab ? 'flex' : 'none';
+        document.getElementById('online-join-box').style.display = isHostTab ? 'none' : 'flex';
+      });
+    });
+    document.getElementById('btn-create-room').addEventListener('click', createOnlineRoom);
+    document.getElementById('btn-join-room').addEventListener('click', joinOnlineRoom);
+    document.getElementById('chk-online-ai').addEventListener('change', (e) => {
+      online.fillAI = e.target.checked;
+      if (online.isHost) broadcastLobby();
+    });
+    document.getElementById('btn-copy-code').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = online.roomCode;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Đã sao chép mã phòng: ' + online.roomCode);
+    });
+    document.getElementById('btn-ready-toggle').addEventListener('click', () => {
+      online.isReady = !online.isReady;
+      document.getElementById('btn-ready-toggle').textContent = online.isReady ? '✅ Đã Sẵn Sàng (Bấm để hủy)' : '✅ Bấm Sẵn Sàng';
+      sendJoinProfile();
+    });
+
+    // Đồ họa & Bảng tên 3D
+    document.getElementById('btn-quality-garage').addEventListener('click', () => {
+      const order = ['low', 'med', 'high'];
+      applyQuality(order[(order.indexOf(qualityLevel) + 1) % 3]);
+    });
+    document.querySelectorAll('#pause-quality-row .pill-btn').forEach((b) => {
+      b.addEventListener('click', () => applyQuality(b.dataset.q));
+    });
+
+    function toggleNameplates() {
+      showNameplates = !showNameplates;
+      localStorage.setItem('apex_nameplates', showNameplates);
+      racers.forEach((r) => { r.nameplate.sprite.visible = showNameplates; });
+      const txt = showNameplates ? '🏷️ Tên 3D: Bật' : '🏷️ Tên 3D: Tắt';
+      document.getElementById('btn-nameplate-garage').textContent = txt;
+      document.getElementById('btn-nameplate-garage').classList.toggle('active', showNameplates);
+      document.getElementById('btn-nameplate-pause').textContent = '🏷️ Bảng tên 3D trên xe: ' + (showNameplates ? 'Bật' : 'Tắt');
+    }
+    document.getElementById('btn-nameplate-garage').addEventListener('click', toggleNameplates);
+    document.getElementById('btn-nameplate-pause').addEventListener('click', toggleNameplates);
+
+    document.querySelectorAll('.cam-btn').forEach((b) => {
+      b.addEventListener('click', () => setCameraMode(0, Number(b.dataset.cam)));
+    });
+    document.getElementById('btn-touch-toggle').addEventListener('click', () => { touchEnabled = !touchEnabled; syncTouchUI(); });
+    document.getElementById('btn-start').addEventListener('click', () => {
+      if (gameMode === 'online' && !online.isHost && online.hostConn) {
+        showToast('Đang chờ Chủ phòng bấm Bắt đầu đua!');
+        return;
+      }
+      startCountdown(true);
+    });
+    document.getElementById('btn-restart').addEventListener('click', () => startCountdown(true));
+    document.getElementById('btn-pause-restart').addEventListener('click', () => startCountdown(true));
+    document.getElementById('btn-resume').addEventListener('click', togglePause);
+    document.getElementById('btn-pause').addEventListener('click', togglePause);
+    document.getElementById('btn-pause-garage').addEventListener('click', backToGarage);
+    document.getElementById('btn-finish-garage').addEventListener('click', backToGarage);
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      const p1 = racers.find((r) => r.kind === 'local1');
+      if (p1 && gameState === 'racing') {
+        const info = getClosestTrackInfo(p1.pos);
+        const tan = trackCurve.getTangentAt(info.t).normalize();
+        p1.pos.copy(info.point); p1.angle = Math.atan2(tan.x, tan.z); p1.speed = 0;
+        showToast('Đã đặt lại xe về giữa đường!');
+      }
+    });
+    document.getElementById('garage-mute').addEventListener('click', () => { sound.init(); sound.toggleMute(); });
+    document.getElementById('btn-mute').addEventListener('click', () => { sound.init(); sound.toggleMute(); });
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 14. VÒNG LẶP ANIMATION 60FPS (HỖ TRỢ CHIA ĐÔI MÀN HÌNH)
+    // =========================================================================
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      // Hiệu ứng tuyết rơi ở Đỉnh Tuyết
+      if (snowParticles) {
+        const pos = snowParticles.geometry.attributes.position.array;
+        for (let i = 1; i < pos.length; i += 3) {
+          pos[i] -= 11 * dt;
+          if (pos[i] < 0) pos[i] = 65;
+        }
+        snowParticles.geometry.attributes.position.needsUpdate = true;
+      }
+
+      const p1 = racers.find((r) => r.kind === 'local1');
+      const p2 = racers.find((r) => r.kind === 'local2');
+
+      if (gameState === 'racing') {
+        racers.forEach((r) => {
+          if (r.kind === 'local1') updateLocalRacer(r, keysP1, dt);
+          else if (r.kind === 'local2') updateLocalRacer(r, keysP2, dt);
+          else if (r.kind === 'ai') updateAIRacer(r, dt);
+          else if (r.kind === 'remote') updateRemoteRacer(r, dt);
+        });
+        resolveCarCollisions();
+        updateParticles(dt);
+        syncOnlineState(now);
+        if (p1) sound.updateEngine(p1.speed / p1.cfg.physics.maxSpeed, p1.isNitro, p1.isDrifting, true);
+        updateRankingsAndHUD();
+      } else {
+        sound.updateEngine(0, false, false, false);
+        if (gameState === 'menu' && p1) {
+          const t = now * 0.00042;
+          cameraP1.aspect = window.innerWidth / window.innerHeight;
+          cameraP1.updateProjectionMatrix();
+          cameraP1.position.set(p1.pos.x + Math.cos(t) * 10.2, p1.pos.y + 3.8, p1.pos.z + Math.sin(t) * 10.2);
+          cameraP1.lookAt(p1.pos.x, p1.pos.y + 1.0, p1.pos.z);
+        }
+      }
+
+      // Bóng đổ tự động bám theo xe P1 để luôn sắc nét
+      if (p1) {
+        dirLight.position.set(p1.pos.x + 65, 110, p1.pos.z + 45);
+        dirLight.target.position.copy(p1.pos);
+        dirLight.target.updateMatrixWorld();
+      }
+
+      // Render: Toàn màn hình hoặc Chia đôi màn hình 2 người
+      const W = window.innerWidth, H = window.innerHeight;
+      if (gameMode === 'split' && gameState !== 'menu') {
+        updateSingleCamera(cameraP1, camState[0], p1, dt);
+        updateSingleCamera(cameraP2, camState[1], p2, dt);
+        renderer.setScissorTest(true);
+
+        // Nửa trái: P1
+        cameraP1.aspect = (W / 2) / H;
+        cameraP1.updateProjectionMatrix();
+        renderer.setViewport(0, 0, W / 2, H);
+        renderer.setScissor(0, 0, W / 2, H);
+        renderer.render(scene, cameraP1);
+
+        // Nửa phải: P2
+        cameraP2.aspect = (W / 2) / H;
+        cameraP2.updateProjectionMatrix();
+        renderer.setViewport(W / 2, 0, W / 2, H);
+        renderer.setScissor(W / 2, 0, W / 2, H);
+        renderer.render(scene, cameraP2);
+        renderer.setScissorTest(false);
+      } else {
+        if (gameState !== 'menu') updateSingleCamera(cameraP1, camState[0], p1, dt);
+        cameraP1.aspect = W / H;
+        cameraP1.updateProjectionMatrix();
+        renderer.setViewport(0, 0, W, H);
+        renderer.render(scene, cameraP1);
+      }
+
+      syncTouchUI();
+    }
+
+    window.onload = function () {
+      applyQuality(qualityLevel);
+      buildMap(0);
+      setupGaragePreview();
+      renderGarageUI();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
